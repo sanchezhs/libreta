@@ -239,6 +239,20 @@ def rename_exercise(exercise_id: int, body: ExerciseRename, conn=Depends(get_con
     return {"ok": True}
 
 
+class ExerciseKind(BaseModel):
+    kind: Literal["reps", "time"]
+
+
+@app.patch("/api/exercises/{exercise_id}")
+def set_exercise_kind(exercise_id: int, body: ExerciseKind, conn=Depends(get_conn)):
+    """Reps or time. Applies to the exercise everywhere (routine and every workout)."""
+    with tx(conn):
+        cur = conn.execute("UPDATE exercise SET kind = ? WHERE id = ?", (body.kind, exercise_id))
+    if not cur.rowcount:
+        raise HTTPException(404)
+    return {"ok": True}
+
+
 @app.get("/api/exercises/{exercise_id}/history")
 def exercise_history(exercise_id: int, conn=Depends(get_conn)):
     ex = conn.execute("SELECT id, name, kind FROM exercise WHERE id = ?", (exercise_id,)).fetchone()

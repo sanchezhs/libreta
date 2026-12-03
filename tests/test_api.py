@@ -221,3 +221,12 @@ def test_old_database_is_migrated(tmp_path):
     assert c.execute("SELECT kind FROM exercise").fetchone()["kind"] == "reps"
     assert "seconds" in {r[1] for r in c.execute("PRAGMA table_info(set_entry)")}
     c.close()
+
+
+def test_change_exercise_kind(client):
+    setup_day(client)
+    fondos = client.get("/api/routine").json()["days"][0]["exercises"][0]["id"]
+    assert client.patch(f"/api/exercises/{fondos}", json={"kind": "time"}).json() == {"ok": True}
+    assert client.get("/api/routine").json()["days"][0]["exercises"][0]["kind"] == "time"
+    assert client.patch(f"/api/exercises/{fondos}", json={"kind": "nope"}).status_code == 422
+    assert client.patch("/api/exercises/999", json={"kind": "reps"}).status_code == 404

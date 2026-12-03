@@ -110,9 +110,19 @@ function exerciseCard(w, ex, timers) {
   const goal = ex.target_reps ? (timed ? targetTime(ex.target_reps) : `${ex.target_reps} reps`) : null;
   const target = ex.target_sets && ex.target_reps ? `${ex.target_sets} × ${timed ? goal : ex.target_reps}`
     : ex.target_sets ? `${ex.target_sets} series` : goal;
+  // [ Name               (Reps|Tiempo) ]
+  // [ Objetivo 3 × 8-10                ]
+  const kind = timed ? "time" : "reps";
+  const kindSeg = h("div", { class: "seg small kind-seg", role: "group", "aria-label": `${ex.name}: se mide en` },
+    [["reps", "Reps"], ["time", "Tiempo"]].map(([k, label]) => h("button", {
+      class: k === kind ? "on" : "", "aria-pressed": String(k === kind),
+      onclick: () => { if (k !== kind) changeKind(w, ex, k); },
+    }, label)));
   const head = h("div", { class: "ex-head" },
-    h("a", { href: `#/ejercicio/${ex.id}` }, ex.name),
-    target ? h("div", { class: "muted small" }, `Objetivo ${target}`) : null);
+    h("div", { class: "ex-title" },
+      h("a", { href: `#/ejercicio/${ex.id}` }, ex.name),
+      target ? h("div", { class: "muted small" }, `Objetivo ${target}`) : null),
+    kindSeg);
   card.append(head);
 
   if (ex.suggestion && ex.suggestion.sets.length) {
@@ -234,6 +244,36 @@ function exerciseCard(w, ex, timers) {
   card.append(labels, list, addBtn);
   labels.hidden = !ex.sets.length;
   return card;
+}
+
+// Reps <-> time. The type belongs to the exercise, so this changes it in the routine
+// and in every workout. Sets already written in this workout move to the other field
+// (30 reps -> 0:30), which is what you want when you typed a hold into "reps".
+async function changeKind(w, ex, kind) {
+  await flush();
+  try {
+    await api(`/api/exercises/${ex.id}`, { method: "PATCH", body: { kind } });
+  } catch (e) {
+    toast(e instanceof OfflineError ? "Sin conexión: cambiar el tipo necesita internet." : e.message);
+    return;
+  }
+  let moved = 0;
+  for (const s of ex.sets) {
+    const value = kind === "time" ? s.reps : s.seconds;
+    if (value != null) moved++;
+    queuePut(s.id, {
+      workout_id: w.id, exercise_id: ex.id, position: s.position, weight_kg: s.weight_kg,
+      reps: kind === "time" ? null : value, seconds: kind === "time" ? value : null,
+    });
+  }
+  const draft = getDraft(w.id);
+  const dex = draft?.exercises.find((e) => e.id === ex.id);
+  if (dex) { dex.kind = kind; putDraft(draft); }
+  await flush();
+  toast(kind === "time"
+    ? `${ex.name} se mide en tiempo${moved ? ` · ${moved === 1 ? "1 serie pasada" : `${moved} series pasadas`} a segundos` : ""}`
+    : `${ex.name} se mide en repeticiones`);
+  rerender();
 }
 
 async function addExercise(w) {

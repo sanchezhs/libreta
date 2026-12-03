@@ -107,10 +107,9 @@ function dayEditor(day, card, { cancel }) {
   const drawExercises = () => {
     exList.replaceChildren(...state.exercises.map((e, i) => {
       const n = h("input", { value: e.name, list: "ex-names", "aria-label": "Ejercicio" });
-      const sets = h("input", { value: e.target_sets ?? "", inputmode: "numeric", placeholder: "–", "aria-label": "Series objetivo" });
+      const sets = h("input", { value: e.target_sets ?? "", inputmode: "numeric", placeholder: "–" });
       const timed = e.kind === "time";
-      const reps = h("input", { value: e.target_reps ?? "", placeholder: timed ? "30-45s" : "8-10",
-        "aria-label": timed ? "Tiempo objetivo (segundos o min:seg)" : "Reps objetivo" });
+      const reps = h("input", { value: e.target_reps ?? "", placeholder: timed ? "30-45s" : "8-10" });
       // Reps, or time for static holds (plank, L-sit…): logged in seconds, with a stopwatch.
       const kind = h("select", { class: "kind", "aria-label": "Se mide en" },
         h("option", { value: "reps", selected: !timed }, "reps"),
@@ -126,14 +125,16 @@ function dayEditor(day, card, { cancel }) {
         markDirty(); drawExercises();
       };
       // Two rows so the name gets the full width on a phone:
-      // [ name ........ [reps▾] ✕ ]
-      // [ series [_] reps [__]  ↑ ↓ ]
+      // [ name ............ [reps▾] ✕ ]
+      //   Series     Reps
+      // [  3  ]  ×  [ 8-10      ]   ↑ ↓      (reads like the target: 3 × 8-10)
       return h("div", { class: "ex-edit" },
         h("div", { class: "ex-name" }, n, kind,
           h("button", { class: "ghost danger icon", "aria-label": `Quitar ${e.name}`, onclick: () => { state.exercises.splice(i, 1); markDirty(); drawExercises(); } }, "✕")),
         h("div", { class: "ex-meta" },
-          h("label", {}, "series", sets),
-          h("label", {}, timed ? "tiempo" : "reps", reps),
+          h("label", {}, h("span", {}, "Series"), sets),
+          h("span", { class: "x", "aria-hidden": "true" }, "×"),
+          h("label", {}, h("span", {}, timed ? "Tiempo objetivo" : "Reps objetivo"), reps),
           h("div", { class: "moves" },
             h("button", { class: "ghost", "aria-label": `Subir ${e.name}`, disabled: i === 0, onclick: () => move(-1) }, "↑"),
             h("button", { class: "ghost", "aria-label": `Bajar ${e.name}`, disabled: i === state.exercises.length - 1, onclick: () => move(1) }, "↓"))));
