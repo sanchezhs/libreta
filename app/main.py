@@ -13,7 +13,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from . import logic
-from .db import connect, tx
+from .db import connect, db_path, tx
 
 STATIC = Path(__file__).parent / "static"
 
@@ -512,6 +512,35 @@ def write_settings(body: SettingsIn, conn=Depends(get_conn)):
     return {"ok": True}
 
 
+# ---------- posture lab ----------
+# Recordings of pose landmarks from /static/lab/pose.html, kept as files next to
+# the database to tune the form rules. Only numbers: video never leaves the phone.
+
+LAB_MAX_BYTES = 30 * 1024 * 1024
+
+
+def lab_dir() -> Path:
+    return Path(db_path()).parent / "pose-lab"
+
+
+@app.post("/api/pose-lab")
+async def save_pose_recording(request: Request):
+    body = await request.body()
+    if len(body) > LAB_MAX_BYTES:
+        raise HTTPException(413, "Grabación demasiado grande")
+    try:
+        data = json.loads(body)
+        assert isinstance(data, dict) and isinstance(data.get("frames"), list)
+    except Exception:
+        raise HTTPException(400, "Grabación no válida")
+    label = "".join(c if c.isalnum() else "-" for c in str(data.get("meta", {}).get("label", "")))[:40].strip("-")
+    name = f"{datetime.now().strftime('%Y%m%d-%H%M%S')}-{label or 'sin-etiqueta'}-{uuid.uuid4().hex[:6]}.json"
+    d = lab_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    (d / name).write_bytes(body)
+    return {"ok": True, "file": name, "frames": len(data["frames"])}
+
+
 # ---------- static ----------
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
@@ -524,7 +553,10 @@ def index():
 
 def _shell() -> tuple[str, list[str]]:
     """Version hash of the static files + the list the service worker precaches."""
-    files = sorted(p for p in STATIC.rglob("*") if p.is_file() and p.name != "sw.js")
+    # The posture lab (with ~45 MB of MediaPipe) is not part of the app shell: it
+    # isn't stored on the phone for offline use nor hashed on every /sw.js request.
+    files = sorted(p for p in STATIC.rglob("*")
+                   if p.is_file() and p.name != "sw.js" and "lab" not in p.relative_to(STATIC).parts)
     h = hashlib.sha256()
     for f in files:
         h.update(f.relative_to(STATIC).as_posix().encode())

@@ -230,3 +230,18 @@ def test_change_exercise_kind(client):
     assert client.get("/api/routine").json()["days"][0]["exercises"][0]["kind"] == "time"
     assert client.patch(f"/api/exercises/{fondos}", json={"kind": "nope"}).status_code == 422
     assert client.patch("/api/exercises/999", json={"kind": "reps"}).status_code == 404
+
+
+def test_pose_lab_recording_saved(client, tmp_path, monkeypatch):
+    from app import main
+    monkeypatch.setattr(main, "lab_dir", lambda: tmp_path)
+    r = client.post("/api/pose-lab", json={"meta": {"label": "pino bueno"}, "frames": [{"t": 0}]}).json()
+    assert r["frames"] == 1 and "pino-bueno" in r["file"]
+    assert (tmp_path / r["file"]).exists()
+    assert client.post("/api/pose-lab", json={"frames": "x"}).status_code == 400
+
+
+def test_lab_not_in_app_shell(client):
+    from app import main
+    _, urls = main._shell()
+    assert "/static/app.js" in urls and not any("/lab/" in u for u in urls)

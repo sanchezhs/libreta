@@ -27,6 +27,9 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin || req.method !== "GET") return;
   if (url.pathname.startsWith("/api/")) { event.respondWith(networkFirst(req)); return; }
+  // The app is one page at "/" (screens are #/hash routes). Other pages, like the
+  // posture lab, are not part of the app and go to the network.
+  if (url.pathname.startsWith("/static/lab/")) return;
   if (req.mode === "navigate") { event.respondWith(shell("/", req)); return; }
   if (url.pathname.startsWith("/static/")) event.respondWith(shell(url.pathname, req));
 });

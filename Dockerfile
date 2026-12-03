@@ -1,3 +1,9 @@
+# MediaPipe for the posture lab page, pinned and checksummed (see the script).
+FROM alpine:3.21 AS mediapipe
+RUN apk add --no-cache curl
+COPY scripts/fetch-mediapipe.sh /
+RUN sh /fetch-mediapipe.sh /vendor
+
 FROM python:3.12-slim
 COPY --from=ghcr.io/astral-sh/uv:0.9 /uv /bin/uv
 WORKDIR /app
@@ -5,6 +11,7 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy LIBRETA_DB=/data/libreta.db
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev
 COPY app ./app
+COPY --from=mediapipe /vendor ./app/static/lab/vendor
 RUN useradd -u 1000 -m libreta && mkdir -p /data && chown libreta /data
 USER libreta
 EXPOSE 8090

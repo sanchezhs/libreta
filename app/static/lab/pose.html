@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#151514">
+  <title>Libreta · Laboratorio de postura</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <style>
+    :root { color-scheme: dark; --bg: #151514; --surface: #201f1d; --border: #34322e; --text: #f2f0ea; --muted: #a29e94;
+      --accent: #7b9cff; --good: #4cc38a; --warn: #e5b94e; --bad: #ff7a6b; --tap: 44px; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, sans-serif;
+      padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; }
+    header a { color: var(--accent); text-decoration: none; }
+    h1 { font-size: 1rem; margin: 0; }
+    .stage { position: relative; background: #000; width: 100%; max-height: 62vh; aspect-ratio: 3 / 4; }
+    .stage video, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+    .overlay { position: absolute; left: 8px; top: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
+    .pill { background: rgb(0 0 0 / .6); border-radius: 999px; padding: 2px 10px; font-size: .8rem; font-variant-numeric: tabular-nums; }
+    .big { position: absolute; inset: 0; display: grid; place-items: center; font-size: 6rem; font-weight: 700;
+      text-shadow: 0 2px 12px #000; pointer-events: none; }
+    .start { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 12px; padding: 24px; text-align: center; }
+    .start[hidden] { display: none; }
+    .start p { color: var(--muted); margin: 0; max-width: 32ch; }
+    main { padding: 12px 14px 24px; display: grid; gap: 12px; }
+    .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .metric { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; }
+    .metric .k { color: var(--muted); font-size: .8rem; }
+    .metric .v { font-size: 1.6rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+    .v.good { color: var(--good); } .v.warn { color: var(--warn); } .v.bad { color: var(--bad); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .row > * { flex: 1 1 0; min-width: 0; }
+    label.f { display: grid; gap: 4px; font-size: .8rem; color: var(--muted); }
+    select { width: 100%; min-width: 0; }
+    select, button { font: inherit; min-height: var(--tap); border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); padding: 0 10px; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #0b1430; font-weight: 650; }
+    button.rec { background: var(--bad); border-color: var(--bad); color: #2a0b09; font-weight: 650; }
+    button:disabled { opacity: .5; }
+    .status { color: var(--muted); font-size: .9rem; min-height: 1.4em; }
+    .status a { color: var(--accent); }
+    details { color: var(--muted); font-size: .9rem; }
+    details li { margin: 4px 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Laboratorio de postura</h1>
+    <a href="/">Libreta ›</a>
+  </header>
+
+  <div class="stage" id="stage">
+    <video id="video" playsinline muted></video>
+    <canvas id="canvas"></canvas>
+    <div class="overlay" id="overlay"></div>
+    <div class="big" id="big"></div>
+    <div class="start" id="start">
+      <p>Pon el móvil en el suelo, de lado respecto a ti, a 2-3 m, con todo tu cuerpo a la vista.</p>
+      <button class="primary" id="open">Abrir cámara</button>
+    </div>
+  </div>
+
+  <main>
+    <div class="metrics">
+      <div class="metric"><div class="k">Cuerpo (hombro–cadera–tobillo)</div><div class="v" id="m-body">–</div></div>
+      <div class="metric"><div class="k">Apertura hombro (muñeca–hombro–cadera)</div><div class="v" id="m-shoulder">–</div></div>
+      <div class="metric"><div class="k">Codo</div><div class="v" id="m-elbow">–</div></div>
+      <div class="metric"><div class="k">Rodilla</div><div class="v" id="m-knee">–</div></div>
+      <div class="metric"><div class="k">Cadera sobre manos</div><div class="v" id="m-hip">–</div></div>
+      <div class="metric"><div class="k">Tobillo sobre manos</div><div class="v" id="m-ankle">–</div></div>
+    </div>
+
+    <div class="row">
+      <label class="f">Modelo
+        <select id="model"><option value="full">full (preciso)</option><option value="lite">lite (rápido)</option></select></label>
+      <label class="f">Procesador
+        <select id="delegate"><option value="GPU">GPU</option><option value="CPU">CPU</option></select></label>
+    </div>
+    <div class="row">
+      <label class="f">Orientación
+        <select id="mode">
+          <option value="both">Comparar normal y girada</option>
+          <option value="normal">Solo normal</option>
+          <option value="rotated">Solo girada 180°</option>
+        </select></label>
+      <label class="f">Cámara
+        <select id="facing"><option value="environment">Trasera</option><option value="user">Frontal</option></select></label>
+    </div>
+
+    <div class="row">
+      <label class="f">Qué vas a grabar
+        <select id="label">
+          <option value="de-pie">De pie (referencia)</option>
+          <option value="pino-bueno">Pino lo mejor posible</option>
+          <option value="pino-fallos">Pino con fallos a propósito</option>
+          <option value="otro">Otro</option>
+        </select></label>
+    </div>
+    <div class="row">
+      <label class="f">Duración
+        <select id="duration"><option value="20">20 s</option><option value="30" selected>30 s</option><option value="45">45 s</option></select></label>
+      <label class="f">Cuenta atrás
+        <select id="countdown"><option value="5">5 s</option><option value="10" selected>10 s</option><option value="15">15 s</option></select></label>
+    </div>
+    <button class="rec" id="rec" disabled>● Grabar</button>
+    <div class="status" id="status" aria-live="polite"></div>
+
+    <details>
+      <summary>Cómo hacer la prueba</summary>
+      <ol>
+        <li>Móvil en el suelo, apoyado, de lado respecto a ti y a 2-3 m. Que se vea de las manos a los pies.</li>
+        <li>Graba tres clips: <b>de pie</b>, <b>pino lo mejor posible</b> y <b>pino con fallos</b>
+          (unos segundos en plátano, luego hombros cerrados, luego rodillas dobladas).</li>
+        <li>Al terminar cada clip se envía solo al servidor. Solo se envían los puntos del cuerpo, nunca el vídeo.</li>
+      </ol>
+      <p>Puntos verdes: el modelo está seguro; rojos: no. «N» y «G» son la confianza media con la imagen normal y girada 180°.</p>
+    </details>
+  </main>
+
+  <script type="module" src="/static/lab/pose.js"></script>
+</body>
+</html>
