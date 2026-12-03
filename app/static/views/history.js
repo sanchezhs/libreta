@@ -1,4 +1,4 @@
-import { api, fmtDate, fmtKg, fmtSet, fmtSets, h, todayISO } from "../lib.js";
+import { api, fmtDate, fmtDur, fmtKg, fmtSet, fmtSets, h, todayISO, unitOf } from "../lib.js";
 import { lineChart, toT } from "../charts.js";
 
 export async function renderHistory() {
@@ -52,6 +52,7 @@ export async function renderExercise(id) {
   const data = await api(`/api/exercises/${id}/history`);
   const { series, sessions } = data;
   const isReps = series.metric === "reps";
+  const isTime = series.metric === "seconds";
   const out = [h("h1", {}, data.exercise.name)];
 
   if (series.points.length) {
@@ -59,9 +60,10 @@ export async function renderExercise(id) {
     const last = series.points.at(-1);
     out.push(h("section", { class: "card" },
       h("div", { class: "row", style: "gap:24px" },
-        stat("Última mejor serie", `${fmtSet(last.best)}${isReps ? " reps" : " kg"}`),
-        stat(isReps ? "Récord de reps" : "Mejor 1RM est.", isReps ? `${best.value}` : `${fmtKg(best.value)} kg`)),
-      series.points.length >= 2 ? chart(Object.assign(series.points, { exId: id }), isReps) : null));
+        stat("Última mejor serie", `${fmtSet(last.best)}${unitOf([last.best])}`),
+        stat(isTime ? "Récord de tiempo" : isReps ? "Récord de reps" : "Mejor 1RM est.",
+          isTime ? fmtDur(best.value) : isReps ? `${best.value}` : `${fmtKg(best.value)} kg`)),
+      series.points.length >= 2 ? chart(Object.assign(series.points, { exId: id }), series.metric) : null));
   }
 
   if (!sessions.length) {
@@ -74,7 +76,7 @@ export async function renderExercise(id) {
       h("div", { class: "row between" },
         h("span", { class: "small muted" }, `${fmtDate(s.date)} · ${s.name}`),
         s.is_deload ? h("span", { class: "chip deload" }, "Descarga") : null),
-      h("div", { class: "num" }, fmtSets(s.sets), s.sets.some((x) => x.weight_kg) ? " kg" : " reps"))))));
+      h("div", { class: "num" }, fmtSets(s.sets), unitOf(s.sets)))))));
   return out;
 }
 
@@ -82,12 +84,15 @@ function stat(label, value) {
   return h("div", {}, h("div", { class: "muted small" }, label), h("div", { class: "num", style: "font-size:1.4rem;font-weight:600" }, value));
 }
 
-function chart(points, isReps) {
-  const unit = isReps ? " reps" : " kg";
+function chart(points, metric) {
+  const M = {
+    reps: { name: "Reps máximas", y: (v) => fmtKg(v), v: (v) => `${Math.round(v)} reps` },
+    e1rm: { name: "1RM estimado", y: (v) => fmtKg(v), v: (v) => `${fmtKg(Math.round(v * 10) / 10)} kg` },
+    seconds: { name: "Tiempo máximo", y: (v) => fmtDur(v), v: (v) => fmtDur(v) },
+  }[metric];
   return h("div", { class: "stack" },
-    lineChart([{ name: isReps ? "Reps máximas" : "1RM estimado", color: "var(--accent)",
-      points: points.map((p) => ({ t: toT(p.date), v: p.value, note: `mejor serie ${fmtSet(p.best)}` })) }],
-      { yFormat: (v) => fmtKg(v), valueFormat: (v) => fmtKg(Math.round(v * 10) / 10) + unit,
-        label: isReps ? "Reps máximas por sesión" : "1RM estimado por sesión" }),
+    lineChart([{ name: M.name, color: "var(--accent)",
+      points: points.map((p) => ({ t: toT(p.date), v: p.value, note: `mejor serie ${fmtSet(p.best)}${unitOf([p.best])}` })) }],
+      { yFormat: M.y, valueFormat: M.v, label: `${M.name} por sesión` }),
     h("a", { class: "small", href: `#/progreso/${points.exId ?? ""}` }, "Más gráficas en Progreso →"));
 }

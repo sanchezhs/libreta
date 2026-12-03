@@ -20,7 +20,25 @@ def connect(path: str | None = None) -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA synchronous = NORMAL")
     conn.executescript(SCHEMA)
+    migrate(conn)
     return conn
+
+
+# Columns added after the first version. CREATE TABLE IF NOT EXISTS leaves existing
+# tables alone, so older databases get them here.
+COLUMNS = {
+    "exercise": {"kind": "TEXT NOT NULL DEFAULT 'reps' CHECK (kind IN ('reps', 'time'))"},
+    "set_entry": {"seconds": "INTEGER"},
+}
+
+
+def migrate(conn: sqlite3.Connection) -> None:
+    for table, cols in COLUMNS.items():
+        have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        for name, decl in cols.items():
+            if name not in have:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+    conn.commit()
 
 
 @contextmanager

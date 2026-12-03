@@ -1,4 +1,4 @@
-import { api, fmtDate, fmtKg, fmtSet, h, todayISO } from "../lib.js";
+import { api, fmtDate, fmtDur, fmtKg, fmtSet, h, todayISO, unitOf } from "../lib.js";
 import { columnChart, dataTable, lineChart, toT } from "../charts.js";
 
 const RANGES = [["1m", "1 mes", 31], ["3m", "3 meses", 92], ["6m", "6 meses", 183], ["1a", "1 año", 366], ["todo", "Todo", null]];
@@ -12,8 +12,12 @@ const METRICS = {
   volume: { label: "Volumen", form: "column", unit: "kg", help: "Suma de reps × kg de todas las series. Mide cuánto trabajo hiciste." },
   max_reps: { label: "Reps máximas", form: "line", unit: "reps", help: "Las reps de tu mejor serie." },
   reps: { label: "Reps totales", form: "column", unit: "reps", help: "Suma de reps de todas las series." },
+  max_seconds: { label: "Tiempo máximo", form: "line", unit: "s", help: "Tu serie más larga de la sesión." },
+  total_seconds: { label: "Tiempo total", form: "column", unit: "s", help: "Suma del tiempo de todas las series." },
 };
-const metricsFor = (ex) => (ex.bodyweight ? ["max_reps", "reps"] : ["e1rm", "top_weight", "volume"]);
+const metricsFor = (ex) => (ex.kind === "time" ? ["max_seconds", "total_seconds"]
+  : ex.bodyweight ? ["max_reps", "reps"] : ["e1rm", "top_weight", "volume"]);
+const bestSet = (b) => `${fmtSet(b)}${unitOf([b])}`;
 
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(`libreta.progress.${k}`)) ?? d; } catch { return d; } },
@@ -21,6 +25,7 @@ const store = {
 };
 
 const fmtNum = (v, unit) => {
+  if (unit === "s") return fmtDur(v);
   const n = unit === "reps" ? Math.round(v) : v >= 1000 ? Math.round(v).toLocaleString("es-ES") : fmtKg(Math.round(v * 10) / 10);
   return `${n} ${unit}`;
 };
@@ -103,23 +108,23 @@ function drawExercise(card, data, state, from) {
     const cur = vals.at(-1), best = Math.max(...vals), first = vals[0];
     const delta = cur - first;
     tiles.append(
-      tile("Última", fmtNum(cur, M.unit), normal.at(-1).best ? `mejor serie ${fmtSet(normal.at(-1).best)}` : null),
+      tile("Última", fmtNum(cur, M.unit), normal.at(-1).best ? `mejor serie ${bestSet(normal.at(-1).best)}` : null),
       tile("Mejor del periodo", fmtNum(best, M.unit)),
       tile("Cambio", `${delta > 0 ? "+" : delta < 0 ? "−" : "±"}${fmtNum(Math.abs(delta), M.unit)}`,
         first ? `${delta >= 0 ? "+" : "−"}${Math.abs(Math.round((delta / first) * 100))} % desde ${fmtDate(normal[0].date, { day: "numeric", month: "short" })}` : null,
         delta > 0 ? "up" : delta < 0 ? "down" : ""));
   }
 
-  const note = (s) => [s.best ? `mejor serie ${fmtSet(s.best)}` : null, `${s.sets} series`, s.is_deload ? "descarga" : null].filter(Boolean).join(" · ");
+  const note = (s) => [s.best ? `mejor serie ${bestSet(s.best)}` : null, `${s.sets} series`, s.is_deload ? "descarga" : null].filter(Boolean).join(" · ");
   const fmtV = (v) => fmtNum(v, M.unit);
   let chart;
   if (M.form === "line") {
     chart = lineChart([{ name: ex.name, color: "var(--accent)",
       points: sessions.map((s) => ({ t: toT(s.date), v: s[metric], hollow: s.is_deload, note: note(s) })) }],
-      { yFormat: (v) => fmtKg(v), valueFormat: fmtV, label: `${M.label} de ${ex.name}` });
+      { yFormat: M.unit === "s" ? fmtDur : (v) => fmtKg(v), valueFormat: fmtV, label: `${M.label} de ${ex.name}` });
   } else {
     chart = columnChart(sessions.map((s) => ({ t: toT(s.date), v: s[metric], cls: s.is_deload ? "deload" : "", note: note(s) })),
-      { yFormat: (v) => (v >= 1000 ? `${Math.round(v / 100) / 10}k` : String(Math.round(v))), valueFormat: fmtV,
+      { yFormat: M.unit === "s" ? fmtDur : (v) => (v >= 1000 ? `${Math.round(v / 100) / 10}k` : String(Math.round(v))), valueFormat: fmtV,
         label: `${M.label} por sesión de ${ex.name}`,
         legend: state.deloads && sessions.some((s) => s.is_deload)
           ? [{ name: "Normal", color: "var(--accent)" }, { name: "Descarga", color: "var(--deload)" }] : null });
@@ -133,7 +138,7 @@ function drawExercise(card, data, state, from) {
     h("p", { class: "muted small", style: "margin:0" }, M.help),
     tiles, chart, hollowNote, deloadToggle,
     dataTable(["Fecha", M.label, "Series", "Mejor serie"],
-      [...sessions].reverse().map((s) => [fmtDate(s.date), fmtV(s[metric]) + (s.is_deload ? " (descarga)" : ""), s.sets, s.best ? fmtSet(s.best) : "—"])));
+      [...sessions].reverse().map((s) => [fmtDate(s.date), fmtV(s[metric]) + (s.is_deload ? " (descarga)" : ""), s.sets, s.best ? bestSet(s.best) : "—"])));
 }
 
 function tile(label, value, sub, cls = "") {
@@ -166,20 +171,21 @@ function drawCompare(card, data, state, from) {
   // Index each exercise to its first non-deload session in the range = 0 %.
   const series = chosen.map((id, i) => {
     const e = candidates.find((x) => x.id === id);
-    const key = e.bodyweight ? "max_reps" : "e1rm";
+    const key = e.kind === "time" ? "max_seconds" : e.bodyweight ? "max_reps" : "e1rm";
     const ss = e.sessions.filter((s) => s.date >= from && !s.is_deload && s[key] > 0);
     const base = ss[0]?.[key];
     return {
       name: e.name, short: e.name.length > 11 ? e.name.slice(0, 10) + "…" : e.name, color: SERIES[i],
       points: base ? ss.map((s) => ({ t: toT(s.date), v: ((s[key] - base) / base) * 100,
-        note: `${e.bodyweight ? `${s.max_reps} reps` : `1RM est. ${fmtKg(s.e1rm)} kg`}` })) : [],
+        note: e.kind === "time" ? `máx. ${fmtDur(s.max_seconds)}`
+          : e.bodyweight ? `${s.max_reps} reps` : `1RM est. ${fmtKg(s.e1rm)} kg` })) : [],
     };
   });
   const pct = (v) => `${v > 0 ? "+" : ""}${Math.round(v)} %`;
   card.replaceChildren(
     h("h2", {}, "Comparar ejercicios"),
     h("p", { class: "muted small", style: "margin:0" },
-      "Mejora en % desde la primera sesión del periodo (1RM estimado, o reps en ejercicios sin lastre). Así puedes comparar ejercicios con pesos muy distintos. Elige hasta 4."),
+      "Mejora en % desde la primera sesión del periodo (1RM estimado; reps en ejercicios sin lastre; tiempo en los de tiempo). Así puedes comparar ejercicios con pesos muy distintos. Elige hasta 4."),
     chips,
     chosen.length ? lineChart(series, { yFormat: pct, valueFormat: pct, baseline: 0, label: "Mejora relativa por ejercicio" })
       : h("p", { class: "empty" }, "Elige algún ejercicio."),

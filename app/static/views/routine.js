@@ -1,4 +1,4 @@
-import { api, confirmDialog, h, toast } from "../lib.js";
+import { api, confirmDialog, fmtDur, h, parseTargets, toast } from "../lib.js";
 import * as nav from "../nav.js";
 
 const WEEKDAYS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
@@ -6,10 +6,12 @@ const WEEKDAYS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado
 // The routine is read far more than it is edited: every day is shown as a compact,
 // read-only card, and only one day at a time turns into a form.
 let active = null;  // the day being edited: { isDirty(), close() }
+let exercisesByName = new Map();  // to know the type of an existing exercise added by name
 
 export async function renderRoutine() {
   const { days, exercises } = await api("/api/routine");
   active = null;
+  exercisesByName = new Map(exercises.map((e) => [e.name.toLowerCase(), e]));
   const names = h("datalist", { id: "ex-names" }, exercises.map((e) => h("option", { value: e.name })));
   const list = h("div", { class: "stack", style: "gap:12px" });
   for (const d of days) list.append(dayCard(d));
@@ -66,10 +68,12 @@ function dayCard(day, startEditing = false) {
 }
 
 function fmtTarget(e) {
-  if (e.target_sets && e.target_reps) return `${e.target_sets} × ${e.target_reps}`;
-  if (e.target_sets) return `${e.target_sets} series`;
-  if (e.target_reps) return `${e.target_reps} reps`;
-  return "";
+  const timed = e.kind === "time";
+  const goal = timed ? (parseTargets(e.target_reps).map(fmtDur).join("-") || e.target_reps) : e.target_reps;
+  if (e.target_sets && goal) return `${e.target_sets} × ${goal}`;
+  if (e.target_sets) return `${e.target_sets} series${timed ? " de tiempo" : ""}`;
+  if (goal) return timed ? goal : `${goal} reps`;
+  return timed ? "tiempo" : "";
 }
 
 function dayView(day, onEdit) {
@@ -104,7 +108,14 @@ function dayEditor(day, card, { cancel }) {
     exList.replaceChildren(...state.exercises.map((e, i) => {
       const n = h("input", { value: e.name, list: "ex-names", "aria-label": "Ejercicio" });
       const sets = h("input", { value: e.target_sets ?? "", inputmode: "numeric", placeholder: "–", "aria-label": "Series objetivo" });
-      const reps = h("input", { value: e.target_reps ?? "", placeholder: "8-10", "aria-label": "Reps objetivo" });
+      const timed = e.kind === "time";
+      const reps = h("input", { value: e.target_reps ?? "", placeholder: timed ? "30-45s" : "8-10",
+        "aria-label": timed ? "Tiempo objetivo (segundos o min:seg)" : "Reps objetivo" });
+      // Reps, or time for static holds (plank, L-sit…): logged in seconds, with a stopwatch.
+      const kind = h("select", { class: "kind", "aria-label": "Se mide en" },
+        h("option", { value: "reps", selected: !timed }, "reps"),
+        h("option", { value: "time", selected: timed }, "tiempo"));
+      kind.addEventListener("change", () => { e.kind = kind.value; markDirty(); drawExercises(); });
       n.addEventListener("input", () => { e.name = n.value; markDirty(); });
       sets.addEventListener("input", () => { e.target_sets = parseInt(sets.value) || null; markDirty(); });
       reps.addEventListener("input", () => { e.target_reps = reps.value.trim() || null; markDirty(); });
@@ -115,14 +126,14 @@ function dayEditor(day, card, { cancel }) {
         markDirty(); drawExercises();
       };
       // Two rows so the name gets the full width on a phone:
-      // [ name ................ ✕ ]
+      // [ name ........ [reps▾] ✕ ]
       // [ series [_] reps [__]  ↑ ↓ ]
       return h("div", { class: "ex-edit" },
-        h("div", { class: "ex-name" }, n,
+        h("div", { class: "ex-name" }, n, kind,
           h("button", { class: "ghost danger icon", "aria-label": `Quitar ${e.name}`, onclick: () => { state.exercises.splice(i, 1); markDirty(); drawExercises(); } }, "✕")),
         h("div", { class: "ex-meta" },
           h("label", {}, "series", sets),
-          h("label", {}, "reps", reps),
+          h("label", {}, timed ? "tiempo" : "reps", reps),
           h("div", { class: "moves" },
             h("button", { class: "ghost", "aria-label": `Subir ${e.name}`, disabled: i === 0, onclick: () => move(-1) }, "↑"),
             h("button", { class: "ghost", "aria-label": `Bajar ${e.name}`, disabled: i === state.exercises.length - 1, onclick: () => move(1) }, "↓"))));
@@ -136,7 +147,8 @@ function dayEditor(day, card, { cancel }) {
       ev.preventDefault();
       const v = newEx.value.trim();
       if (!v) return;
-      state.exercises.push({ id: null, name: v, target_sets: null, target_reps: null });
+      const known = exercisesByName.get(v.toLowerCase());
+      state.exercises.push({ id: null, name: v, kind: known?.kind || "reps", target_sets: null, target_reps: null });
       newEx.value = "";
       markDirty(); drawExercises(); newEx.focus();
     },
@@ -147,7 +159,7 @@ function dayEditor(day, card, { cancel }) {
       name: name.value.trim(),
       weekday: weekday.value === "" ? null : Number(weekday.value),
       exercises: state.exercises.filter((e) => e.name.trim()).map((e) => ({
-        id: e.id ?? null, name: e.name.trim(), target_sets: e.target_sets ?? null, target_reps: e.target_reps ?? null,
+        id: e.id ?? null, name: e.name.trim(), kind: e.kind || "reps", target_sets: e.target_sets ?? null, target_reps: e.target_reps ?? null,
       })),
     };
     if (!body.name) { toast("Ponle un nombre al día"); name.focus(); return; }

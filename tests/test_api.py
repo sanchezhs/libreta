@@ -33,7 +33,7 @@ def test_full_flow(client):
     home = client.get("/api/home?today=2026-11-04").json()
     assert home["due"]["kind"] == "done" and home["pending"] == []
     prog = {p["name"]: p for p in home["progression"]}
-    assert prog["Fondos"]["last"]["best"] == {"reps": 8, "weight_kg": 60}
+    assert prog["Fondos"]["last"]["best"] == {"reps": 8, "seconds": None, "weight_kg": 60}
 
 
 def test_deload_workout_gets_suggestion(client):
@@ -47,7 +47,7 @@ def test_deload_workout_gets_suggestion(client):
     w2 = client.post("/api/workouts", json={"date": "2026-11-11", "routine_day_id": day}).json()["id"]
     w = client.get(f"/api/workouts/{w2}").json()
     assert w["is_deload"]
-    assert w["exercises"][0]["suggestion"]["sets"] == [{"reps": 8, "weight_kg": 60}, {"reps": 8, "weight_kg": 45}]
+    assert w["exercises"][0]["suggestion"]["sets"] == [{"reps": 8, "seconds": None, "weight_kg": 60}, {"reps": 8, "seconds": None, "weight_kg": 45}]
 
 
 def test_rename_keeps_history(client):
@@ -70,7 +70,7 @@ def test_progress_metrics(client):
     assert ex["name"] == "Fondos" and not ex["bodyweight"]
     s = ex["sessions"][0]
     assert s["sets"] == 2 and s["reps"] == 18 and s["volume"] == 8 * 60 + 10 * 45
-    assert s["top_weight"] == 60 and s["best"] == {"reps": 8, "weight_kg": 60}
+    assert s["top_weight"] == 60 and s["best"] == {"reps": 8, "seconds": None, "weight_kg": 60}
     assert s["e1rm"] == round(60 * (1 + 8 / 30), 1)
     assert p["exercises"][1]["sessions"] == []  # Press banca: in routine, no data yet
     assert p["weeks"] == [{"week_start": "2026-11-02", "sets": 2, "workouts": 1, "deload": False}]
@@ -105,14 +105,119 @@ def test_plan_has_last_session_and_deload_suggestion(client):
         put("a", "w1", fondos, 2, 8, 60, 0), put("b", "w1", fondos, 2, 8, 45, 1)]})
     p = client.get("/api/plan?today=2026-11-06").json()
     ex = p["days"][0]["exercises"][0]
-    assert ex["last"]["sets"] == [{"reps": 8, "weight_kg": 60}, {"reps": 8, "weight_kg": 45}]
+    assert ex["last"]["sets"] == [{"reps": 8, "seconds": None, "weight_kg": 60}, {"reps": 8, "seconds": None, "weight_kg": 45}]
     assert ex["suggestion"] is None and not p["is_deload"]
     client.put("/api/deload/2026-11-09?today=2026-11-09", json={"on": True})
     p = client.get("/api/plan?today=2026-11-10").json()
     assert p["is_deload"]
-    assert p["days"][0]["exercises"][0]["suggestion"]["sets"] == [{"reps": 8, "weight_kg": 60}]
+    assert p["days"][0]["exercises"][0]["suggestion"]["sets"] == [{"reps": 8, "seconds": None, "weight_kg": 60}]
 
 
 def test_service_worker_is_versioned(client):
     r = client.get("/sw.js")
     assert r.status_code == 200 and "__VERSION__" not in r.text and "/static/app.js" in r.text
+
+
+def test_finishing_empty_workout_discards_it(client):
+    day = setup_day(client)
+    wid = client.post("/api/workouts", json={"date": "2026-11-04", "routine_day_id": day}).json()["id"]
+    assert client.patch(f"/api/workouts/{wid}", json={"status": "done"}).json().get("deleted")
+    assert client.get(f"/api/workouts/{wid}").status_code == 404
+    # The day is still due: an empty workout doesn't count as done
+    assert client.get("/api/home?today=2026-11-04").json()["due"]["kind"] == "today"
+
+
+def test_offline_old_workout_kept_when_new_one_starts_in_same_sync(client):
+    day = setup_day(client)
+    fondos = client.get("/api/routine").json()["days"][0]["exercises"][0]["id"]
+    ops = [
+        {"op": "start", "id": "old", "ts": 1, "data": {"date": "2026-11-04", "routine_day_id": day}},
+        put("a", "old", fondos, 2, 8, 60),
+        {"op": "start", "id": "new", "ts": 3, "data": {"date": "2026-11-05", "routine_day_id": day}},
+    ]
+    res = client.post("/api/sync", json={"ops": ops}).json()["results"]
+    assert res == {"old": "ok", "a": "ok", "new": "ok"}
+    old = client.get("/api/workouts/old").json()
+    assert old["status"] == "done" and old["exercises"][0]["sets"][0]["reps"] == 8
+    assert client.get("/api/workouts/new").json()["status"] == "open"
+
+
+def timed_setup(client):
+    day = client.post("/api/routine/days", json={
+        "name": "Core", "weekday": 2,
+        "exercises": [{"name": "Plancha", "kind": "time", "target_sets": 3, "target_reps": "30-45s"}]}).json()["id"]
+    ex = client.get("/api/routine").json()["days"][0]["exercises"][0]
+    assert ex["kind"] == "time"
+    return day, ex["id"]
+
+
+def tput(sid, wid, ex, ts, secs, kg=None, pos=0):
+    return {"op": "put", "id": sid, "ts": ts,
+            "data": {"workout_id": wid, "exercise_id": ex, "position": pos, "seconds": secs, "weight_kg": kg}}
+
+
+def test_timed_exercise_flow(client):
+    day, plank = timed_setup(client)
+    w1 = client.post("/api/workouts", json={"date": "2026-11-04", "routine_day_id": day}).json()["id"]
+    client.post("/api/sync", json={"ops": [tput("a", w1, plank, 1, 40), tput("b", w1, plank, 2, 52, pos=1),
+                                            tput("c", w1, plank, 3, 35, pos=2)]})
+    # Finishing keeps timed sets (they have no reps)
+    assert not client.patch(f"/api/workouts/{w1}", json={"status": "done"}).json().get("deleted")
+    w = client.get(f"/api/workouts/{w1}").json()
+    assert w["exercises"][0]["kind"] == "time"
+    assert [s["seconds"] for s in w["exercises"][0]["sets"]] == [40, 52, 35]
+    assert client.get("/api/workouts").json()[0]["n_sets"] == 3
+
+    hist = client.get(f"/api/exercises/{plank}/history").json()
+    assert hist["series"]["metric"] == "seconds"
+    assert hist["series"]["points"][0]["value"] == 52
+
+    w2 = client.post("/api/workouts", json={"date": "2026-11-11", "routine_day_id": day}).json()["id"]
+    last = client.get(f"/api/workouts/{w2}").json()["exercises"][0]["last"]
+    assert [s["seconds"] for s in last["sets"]] == [40, 52, 35]
+
+    p = {e["name"]: e for e in client.get("/api/progress").json()["exercises"]}["Plancha"]
+    assert p["kind"] == "time"
+    s = p["sessions"][0]
+    assert (s["max_seconds"], s["total_seconds"], s["sets"]) == (52, 127, 3)
+    assert s["best"]["seconds"] == 52
+
+
+def test_timed_deload_keeps_longest_holds(client):
+    day, plank = timed_setup(client)
+    w1 = client.post("/api/workouts", json={"date": "2026-11-04", "routine_day_id": day}).json()["id"]
+    client.post("/api/sync", json={"ops": [tput("a", w1, plank, 1, 40), tput("b", w1, plank, 2, 52, pos=1),
+                                            tput("c", w1, plank, 3, 35, pos=2), tput("d", w1, plank, 4, 30, pos=3)]})
+    client.put("/api/deload/2026-11-09?today=2026-11-09", json={"on": True})
+    w2 = client.post("/api/workouts", json={"date": "2026-11-11", "routine_day_id": day}).json()["id"]
+    sug = client.get(f"/api/workouts/{w2}").json()["exercises"][0]["suggestion"]["sets"]
+    assert [x["seconds"] for x in sug] == [40, 52]
+
+
+def test_new_exercise_kind_only_for_new_names(client):
+    assert client.post("/api/exercises", json={"name": "L-sit", "kind": "time"}).json()["kind"] == "time"
+    setup_day(client)
+    # An existing exercise keeps its type
+    assert client.post("/api/exercises", json={"name": "Fondos", "kind": "time"}).json()["kind"] == "reps"
+
+
+def test_old_database_is_migrated(tmp_path):
+    import sqlite3
+    from app.db import connect
+    path = tmp_path / "old.db"
+    old = sqlite3.connect(path)
+    old.executescript("""
+        CREATE TABLE exercise (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                               archived INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE workout (id TEXT PRIMARY KEY, date TEXT NOT NULL, routine_day_id INTEGER, name TEXT NOT NULL,
+            is_deload INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'open', started_at TEXT NOT NULL,
+            finished_at TEXT, note TEXT);
+        CREATE TABLE set_entry (id TEXT PRIMARY KEY, workout_id TEXT NOT NULL, exercise_id INTEGER NOT NULL,
+            position INTEGER NOT NULL DEFAULT 0, reps INTEGER, weight_kg REAL, client_ts INTEGER NOT NULL DEFAULT 0);
+        INSERT INTO exercise(name) VALUES ('Fondos');
+    """)
+    old.close()
+    c = connect(str(path))
+    assert c.execute("SELECT kind FROM exercise").fetchone()["kind"] == "reps"
+    assert "seconds" in {r[1] for r in c.execute("PRAGMA table_info(set_entry)")}
+    c.close()

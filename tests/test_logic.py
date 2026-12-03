@@ -37,9 +37,9 @@ def test_postpone_deload(conn):
 def test_deload_suggestion_keeps_heaviest_half():
     sets = [{"reps": 8, "weight_kg": 60}, {"reps": 8, "weight_kg": 45}, {"reps": 8, "weight_kg": 45}]
     assert logic.deload_suggestion(sets, settings()) == [
-        {"reps": 8, "weight_kg": 60}, {"reps": 8, "weight_kg": 45}]
+        {"reps": 8, "seconds": None, "weight_kg": 60}, {"reps": 8, "seconds": None, "weight_kg": 45}]
     one = logic.deload_suggestion(sets[:1], settings(load=0.9))
-    assert one == [{"reps": 8, "weight_kg": 55.0}]  # 54 rounded to 2.5
+    assert one == [{"reps": 8, "seconds": None, "weight_kg": 55.0}]  # 54 rounded to 2.5
 
 
 def test_e1rm():
@@ -97,6 +97,29 @@ def test_moved_day_counts_as_done(conn):
 
 
 def test_open_workout_wins(conn):
+    d = _day(conn, "Torso A", 4)
+    wid = _workout(conn, d, "2026-11-06", status="open")
+    v = logic.week_view(conn, date(2026, 11, 6))
+    assert v["due"]["kind"] == "open" and v["due"]["workout"]["id"] == wid
+
+
+def test_workout_left_open_does_not_take_over_today(conn):
+    # Piernas B started on Sunday and never finished; on Wednesday Torso A is due.
+    wed = _day(conn, "Torso A", 2)
+    sun = _day(conn, "Piernas B", 6)
+    old = _workout(conn, sun, "2026-11-15", status="open")
+    v = logic.week_view(conn, date(2026, 11, 18))
+    assert v["due"]["kind"] == "today" and v["due"]["day"]["id"] == wed
+    assert [s["id"] for s in v["stale"]] == [old]
+
+
+def test_close_stale_workouts(conn):
     d = _day(conn, "Torso A", 2)
-    _workout(conn, d, "2026-11-04", status="open")
-    assert logic.week_view(conn, date(2026, 11, 6))["due"]["kind"] == "open"
+    empty = _workout(conn, d, "2026-11-15", status="open")
+    used = _workout(conn, d, "2026-11-16", status="open")
+    ex = conn.execute("INSERT INTO exercise(name) VALUES ('Fondos')").lastrowid
+    conn.execute("INSERT INTO set_entry(id, workout_id, exercise_id, reps) VALUES ('s', ?, ?, 8)", (used, ex))
+    today = _workout(conn, d, "2026-11-18", status="open")
+    logic.close_stale_workouts(conn, "2026-11-18", "2026-11-18T12:00:00")
+    rows = dict(conn.execute("SELECT id, status FROM workout").fetchall())
+    assert rows == {used: "done", today: "open"}  # the empty one is gone

@@ -19,6 +19,7 @@ const routes = [
 ];
 
 let current = null;  // { parent }
+let routeSeq = 0;     // only the latest navigation may paint the screen
 
 function topbar(info, parent) {
   const left = document.getElementById("topbar-left");
@@ -39,6 +40,7 @@ async function route() {
   const found = routes.find(([re]) => re.test(hash));
   if (!found) { nav.replace("#/"); return; }
   const [re, tab, render, parent] = found;
+  const seq = ++routeSeq;
   const before = window.scrollY;
   const info = nav.enter(hash);
   current = { parent };
@@ -51,10 +53,16 @@ async function route() {
   // Send pending changes first so the next screen reads fresh data, but never
   // keep the screen waiting on a bad connection: what's queued is shown anyway.
   await Promise.race([flush(), new Promise((r) => setTimeout(r, 2000))]);
+  // With a slow connection, an earlier screen (another workout, or yesterday's home)
+  // can finish loading after you have already moved on. It must not replace the
+  // current one: its inputs would write sets into the workout you just left.
+  if (seq !== routeSeq) return;
   try {
     const nodes = await render(hash.match(re));
+    if (seq !== routeSeq) return;
     view.replaceChildren(...[nodes].flat());
   } catch (e) {
+    if (seq !== routeSeq) return;
     view.replaceChildren(h("div", { class: "card" },
       h("p", {}, "No se pudo cargar: ", e.message),
       h("button", { onclick: route }, "Reintentar")));

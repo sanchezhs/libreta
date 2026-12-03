@@ -8,6 +8,8 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from . import logic
@@ -51,7 +53,8 @@ class DayExerciseIn(BaseModel):
     id: int | None = None
     name: str = Field(min_length=1, max_length=80)
     target_sets: int | None = Field(default=None, ge=1, le=20)
-    target_reps: str | None = Field(default=None, max_length=20)
+    target_reps: str | None = Field(default=None, max_length=20)  # also the target time, e.g. "30-45s"
+    kind: Literal["reps", "time"] | None = None
 
 
 class DayIn(BaseModel):
@@ -78,6 +81,7 @@ class SetData(BaseModel):
     exercise_id: int
     position: int = 0
     reps: int | None = Field(default=None, ge=0, le=999)
+    seconds: int | None = Field(default=None, ge=0, le=36000)
     weight_kg: float | None = Field(default=None, ge=0, le=2000)
 
 
@@ -121,6 +125,10 @@ class ExerciseRename(BaseModel):
     name: str = Field(min_length=1, max_length=80)
 
 
+class ExerciseNew(ExerciseRename):
+    kind: Literal["reps", "time"] | None = None
+
+
 # ---------- home ----------
 
 @app.get("/api/home")
@@ -153,10 +161,17 @@ def progress(request: Request, conn=Depends(get_conn)):
 def get_routine(conn=Depends(get_conn)):
     return {"days": logic.routine_days(conn),
             "exercises": [dict(r) for r in conn.execute(
-                "SELECT id, name FROM exercise WHERE archived = 0 ORDER BY name")]}
+                "SELECT id, name, kind FROM exercise WHERE archived = 0 ORDER BY name")]}
 
 
 def _exercise_id(conn, item: DayExerciseIn) -> int:
+    ex_id = _find_or_create_exercise(conn, item)
+    if item.kind:
+        conn.execute("UPDATE exercise SET kind = ? WHERE id = ?", (item.kind, ex_id))
+    return ex_id
+
+
+def _find_or_create_exercise(conn, item: DayExerciseIn) -> int:
     name = item.name.strip()
     if item.id is not None:
         row = conn.execute("SELECT id, name FROM exercise WHERE id = ?", (item.id,)).fetchone()
@@ -226,18 +241,16 @@ def rename_exercise(exercise_id: int, body: ExerciseRename, conn=Depends(get_con
 
 @app.get("/api/exercises/{exercise_id}/history")
 def exercise_history(exercise_id: int, conn=Depends(get_conn)):
-    ex = conn.execute("SELECT id, name FROM exercise WHERE id = ?", (exercise_id,)).fetchone()
+    ex = conn.execute("SELECT id, name, kind FROM exercise WHERE id = ?", (exercise_id,)).fetchone()
     if not ex:
         raise HTTPException(404)
     sessions = []
     for w in conn.execute(
             "SELECT DISTINCT w.id, w.date, w.name, w.is_deload, w.started_at FROM workout w "
             "JOIN set_entry s ON s.workout_id = w.id "
-            "WHERE s.exercise_id = ? AND s.reps IS NOT NULL ORDER BY w.date DESC, w.started_at DESC",
+            f"WHERE s.exercise_id = ? AND {logic.FILLED} ORDER BY w.date DESC, w.started_at DESC",
             (exercise_id,)):
-        sets = [dict(r) for r in conn.execute(
-            "SELECT reps, weight_kg FROM set_entry WHERE workout_id = ? AND exercise_id = ? "
-            "AND reps IS NOT NULL ORDER BY position", (w["id"], exercise_id))]
+        sets = logic.session_sets(conn, w["id"], exercise_id)
         sessions.append({"workout_id": w["id"], "date": w["date"], "name": w["name"],
                          "is_deload": bool(w["is_deload"]), "sets": sets})
     return {"exercise": dict(ex), "series": logic.exercise_series(conn, exercise_id),
@@ -277,6 +290,7 @@ def start_workout(body: WorkoutIn, conn=Depends(get_conn)):
     wid = body.id or str(uuid.uuid4())
     with tx(conn):
         _create_workout(conn, wid, body.date, body.routine_day_id)
+        logic.close_stale_workouts(conn, body.date, now())
     return {"id": wid}
 
 
@@ -284,9 +298,9 @@ def start_workout(body: WorkoutIn, conn=Depends(get_conn)):
 def list_workouts(limit: int = 60, conn=Depends(get_conn)):
     rows = conn.execute(
         "SELECT w.id, w.date, w.name, w.status, w.is_deload, "
-        "  (SELECT COUNT(*) FROM set_entry s WHERE s.workout_id = w.id AND s.reps IS NOT NULL) AS n_sets, "
+        f"  (SELECT COUNT(*) FROM set_entry s WHERE s.workout_id = w.id AND {logic.FILLED}) AS n_sets, "
         "  (SELECT COUNT(DISTINCT exercise_id) FROM set_entry s WHERE s.workout_id = w.id "
-        "     AND s.reps IS NOT NULL) AS n_exercises "
+        f"     AND {logic.FILLED}) AS n_exercises "
         "FROM workout w ORDER BY w.date DESC, w.started_at DESC LIMIT ?", (limit,))
     return [dict(r) for r in rows]
 
@@ -299,20 +313,20 @@ def get_workout(wid: str, conn=Depends(get_conn)):
     w = dict(w)
     settings = logic.get_settings(conn, logic.parse_date(w["date"]))
     sets = [dict(r) for r in conn.execute(
-        "SELECT id, exercise_id, position, reps, weight_kg, client_ts FROM set_entry "
+        "SELECT id, exercise_id, position, reps, seconds, weight_kg, client_ts FROM set_entry "
         "WHERE workout_id = ? ORDER BY position", (wid,))]
 
     planned = []
     if w["routine_day_id"] is not None:
         planned = conn.execute(
-            "SELECT e.id, e.name, rde.target_sets, rde.target_reps FROM routine_day_exercise rde "
+            "SELECT e.id, e.name, e.kind, rde.target_sets, rde.target_reps FROM routine_day_exercise rde "
             "JOIN exercise e ON e.id = rde.exercise_id WHERE rde.day_id = ? ORDER BY rde.position",
             (w["routine_day_id"],)).fetchall()
     exercises = [dict(r) for r in planned]
     known = {e["id"] for e in exercises}
     for s in sets:  # exercises added on the fly, or removed from the routine since
         if s["exercise_id"] not in known:
-            row = conn.execute("SELECT id, name FROM exercise WHERE id = ?", (s["exercise_id"],)).fetchone()
+            row = conn.execute("SELECT id, name, kind FROM exercise WHERE id = ?", (s["exercise_id"],)).fetchone()
             exercises.append({**dict(row), "target_sets": None, "target_reps": None})
             known.add(row["id"])
 
@@ -351,11 +365,11 @@ def patch_workout(wid: str, body: WorkoutPatch, conn=Depends(get_conn)):
     if not conn.execute("SELECT 1 FROM workout WHERE id = ?", (wid,)).fetchone():
         raise HTTPException(404)
     with tx(conn):
-        if body.status in ("open", "done"):
-            conn.execute("UPDATE workout SET status = ?, finished_at = ? WHERE id = ?",
-                         (body.status, now() if body.status == "done" else None, wid))
-            if body.status == "done":  # drop rows that were never filled in
-                conn.execute("DELETE FROM set_entry WHERE workout_id = ? AND reps IS NULL", (wid,))
+        if body.status == "done":
+            if logic.finish_workout(conn, wid, now()) == "deleted":
+                return {"ok": True, "deleted": True}
+        elif body.status == "open":
+            conn.execute("UPDATE workout SET status = 'open', finished_at = NULL WHERE id = ?", (wid,))
         if body.is_deload is not None:
             conn.execute("UPDATE workout SET is_deload = ? WHERE id = ?", (int(body.is_deload), wid))
         if body.note is not None:
@@ -394,9 +408,7 @@ def _apply(conn, op: SyncOp) -> str:
             return "bad"
         if not conn.execute("SELECT 1 FROM workout WHERE id = ?", (wid,)).fetchone():
             return "gone"
-        conn.execute("UPDATE workout SET status = 'done', finished_at = COALESCE(finished_at, ?) WHERE id = ?",
-                     (now(), wid))
-        conn.execute("DELETE FROM set_entry WHERE workout_id = ? AND reps IS NULL", (wid,))
+        logic.finish_workout(conn, wid, now())
         return "ok"
     if op.op == "del":
         conn.execute("DELETE FROM set_entry WHERE id = ? AND client_ts <= ?", (op.id, op.ts))
@@ -418,12 +430,12 @@ def _apply(conn, op: SyncOp) -> str:
     if not conn.execute("SELECT 1 FROM exercise WHERE id = ?", (d.exercise_id,)).fetchone():
         return "bad"
     cur = conn.execute(
-        "INSERT INTO set_entry(id, workout_id, exercise_id, position, reps, weight_kg, client_ts) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?) "
+        "INSERT INTO set_entry(id, workout_id, exercise_id, position, reps, seconds, weight_kg, client_ts) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
         "ON CONFLICT(id) DO UPDATE SET position = excluded.position, reps = excluded.reps, "
-        "  weight_kg = excluded.weight_kg, client_ts = excluded.client_ts "
+        "  seconds = excluded.seconds, weight_kg = excluded.weight_kg, client_ts = excluded.client_ts "
         "WHERE excluded.client_ts >= set_entry.client_ts",
-        (op.id, d.workout_id, d.exercise_id, d.position, d.reps, d.weight_kg, op.ts))
+        (op.id, d.workout_id, d.exercise_id, d.position, d.reps, d.seconds, d.weight_kg, op.ts))
     return "ok" if cur.rowcount else "stale"
 
 
@@ -432,14 +444,22 @@ def sync(body: SyncIn, conn=Depends(get_conn)):
     with tx(conn):
         ops = sorted(body.ops, key=lambda o: OP_ORDER.get(o.op, 9))
         results = {op.id: _apply(conn, op) for op in ops}
+        # Starting a workout closes the ones left open on earlier days. Done after
+        # every op so sets of an old workout sent in this same batch are kept.
+        starts = [op.data["date"] for op in ops if op.op == "start" and results[op.id] == "ok"]
+        if starts:
+            logic.close_stale_workouts(conn, max(starts), now())
     return {"results": results}
 
 
 @app.post("/api/exercises")
-def add_exercise(body: ExerciseRename, conn=Depends(get_conn)):
+def add_exercise(body: ExerciseNew, conn=Depends(get_conn)):
     with tx(conn):
-        ex_id = _exercise_id(conn, DayExerciseIn(name=body.name))
-    return {"id": ex_id, "name": body.name.strip()}
+        existed = conn.execute("SELECT 1 FROM exercise WHERE name = ?", (body.name.strip(),)).fetchone()
+        # The type only applies to a new exercise; an existing one keeps its own.
+        ex_id = _exercise_id(conn, DayExerciseIn(name=body.name, kind=None if existed else body.kind))
+        kind = conn.execute("SELECT kind FROM exercise WHERE id = ?", (ex_id,)).fetchone()["kind"]
+    return {"id": ex_id, "name": body.name.strip(), "kind": kind}
 
 
 # ---------- calendar ----------

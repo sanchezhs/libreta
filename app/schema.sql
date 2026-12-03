@@ -3,7 +3,8 @@ PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS exercise (
     id       INTEGER PRIMARY KEY,
     name     TEXT NOT NULL UNIQUE COLLATE NOCASE,
-    archived INTEGER NOT NULL DEFAULT 0
+    archived INTEGER NOT NULL DEFAULT 0,
+    kind     TEXT NOT NULL DEFAULT 'reps' CHECK (kind IN ('reps', 'time'))  -- 'time': static holds
 );
 
 -- A day of the routine, e.g. "Torso A" on Wednesday (weekday 0 = Monday).
@@ -44,6 +45,7 @@ CREATE TABLE IF NOT EXISTS set_entry (
     exercise_id INTEGER NOT NULL REFERENCES exercise(id),
     position    INTEGER NOT NULL DEFAULT 0,
     reps        INTEGER,
+    seconds     INTEGER,                    -- timed exercises (kind = 'time') use this instead of reps
     weight_kg   REAL,
     client_ts   INTEGER NOT NULL DEFAULT 0
 );

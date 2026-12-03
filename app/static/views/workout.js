@@ -1,7 +1,9 @@
 import * as nav from "../nav.js";
 import {
-  api, confirmDialog, dropDraft, flush, getDraft, OfflineError, putDraft, queueFinish, fmtDate, fmtDay, fmtKg, fmtSets, h, parseNum, pendingOps, queueDel, queuePut, sheet, toast, uuid,
+  api, confirmDialog, dropDraft, flush, getDraft, OfflineError, putDraft, queueFinish, fmtDate, fmtDay, fmtDur, fmtKg, fmtSets, h,
+  isFilled, parseDur, parseNum, parseTargets, pendingOps, queueDel, queuePut, sheet, toast, unitOf, uuid,
 } from "../lib.js";
+import { openTimer, runningTimer } from "../timer.js";
 
 export async function renderWorkout(wid) {
   let w = null;
@@ -36,24 +38,30 @@ export async function renderWorkout(wid) {
       }, h("span", { class: "switch-label" }, "Descarga"), h("span", { class: "switch-track", "aria-hidden": "true" }, h("span", { class: "switch-thumb" })))));
   root.append(header);
 
-  for (const ex of w.exercises) root.append(exerciseCard(w, ex));
+  const timers = new Map();  // set id -> opens the stopwatch for that set
+  for (const ex of w.exercises) root.append(exerciseCard(w, ex, timers));
+  // The app was closed while a hold was being timed: pick it up again.
+  const t = runningTimer();
+  if (t?.workout_id === wid && timers.has(t.set_id)) setTimeout(() => timers.get(t.set_id)({ start: t.start }));
 
   root.append(h("button", { class: "block", onclick: () => addExercise(w) }, "+ Añadir ejercicio"));
 
   if (w.status === "open") {
     root.append(h("button", {
       class: "primary block", onclick: async () => {
+        const empty = !w.exercises.some((e) => e.sets.some(isFilled));
         queueFinish(wid);
         dropDraft(wid);
         const sent = await flush();
-        toast(sent ? "Entreno terminado 💪" : "Entreno terminado 💪 Se enviará cuando haya conexión.");
+        toast(empty ? "Entreno vacío descartado"
+          : sent ? "Entreno terminado 💪" : "Entreno terminado 💪 Se enviará cuando haya conexión.");
         nav.replace("#/");
       },
     }, "Terminar entreno"));
   }
   root.append(h("button", {
     class: "ghost danger block", onclick: async () => {
-      const n = w.exercises.reduce((a, e) => a + e.sets.filter((s) => s.reps != null).length, 0);
+      const n = w.exercises.reduce((a, e) => a + e.sets.filter(isFilled).length, 0);
       const ok = await confirmDialog({
         title: "¿Eliminar este entreno?",
         message: `Se borrará «${w.name}» del ${fmtDate(w.date, { day: "numeric", month: "long" })}${n ? ` con sus ${n} series` : ""}. No se puede deshacer.`,
@@ -76,7 +84,6 @@ export async function renderWorkout(wid) {
 
 function rerender() { nav.refresh(); }
 
-const unit = (sets) => (sets.some((s) => s.weight_kg) ? " kg" : " reps");
 
 // Apply changes still waiting in the save queue (e.g. the page was reloaded offline).
 function mergePending(w) {
@@ -95,12 +102,14 @@ function mergePending(w) {
   }
 }
 
-function exerciseCard(w, ex) {
-  const list = h("div", { class: "sets" });
+function exerciseCard(w, ex, timers) {
+  const timed = ex.kind === "time";
+  const list = h("div", { class: `sets${timed ? " timed" : ""}` });
   const card = h("section", { class: "card" });
 
-  const target = ex.target_sets && ex.target_reps ? `${ex.target_sets} × ${ex.target_reps}`
-    : ex.target_sets ? `${ex.target_sets} series` : ex.target_reps ? `${ex.target_reps} reps` : null;
+  const goal = ex.target_reps ? (timed ? targetTime(ex.target_reps) : `${ex.target_reps} reps`) : null;
+  const target = ex.target_sets && ex.target_reps ? `${ex.target_sets} × ${timed ? goal : ex.target_reps}`
+    : ex.target_sets ? `${ex.target_sets} series` : goal;
   const head = h("div", { class: "ex-head" },
     h("a", { href: `#/ejercicio/${ex.id}` }, ex.name),
     target ? h("div", { class: "muted small" }, `Objetivo ${target}`) : null);
@@ -108,53 +117,88 @@ function exerciseCard(w, ex) {
 
   if (ex.suggestion && ex.suggestion.sets.length) {
     card.append(h("div", { class: "hint deload" },
-      h("strong", {}, "Descarga: "), h("span", { class: "num" }, fmtSets(ex.suggestion.sets), unit(ex.suggestion.sets)),
-      h("div", { class: "small" }, `Menos series que el ${fmtDay(ex.suggestion.from_date)}, último entreno normal. Deja ${ex.suggestion.rir} reps en recámara.`)));
+      h("strong", {}, "Descarga: "), h("span", { class: "num" }, fmtSets(ex.suggestion.sets), unitOf(ex.suggestion.sets)),
+      h("div", { class: "small" }, timed ? `Menos series que el ${fmtDay(ex.suggestion.from_date)}, último entreno normal. Sin llegar al límite.`
+        : `Menos series que el ${fmtDay(ex.suggestion.from_date)}, último entreno normal. Deja ${ex.suggestion.rir} reps en recámara.`)));
   } else if (ex.last) {
     card.append(h("div", { class: "hint" },
       h("span", { class: "muted" }, `Última vez (${fmtDay(ex.last.date)}): `),
-      h("span", { class: "num" }, fmtSets(ex.last.sets), unit(ex.last.sets))));
+      h("span", { class: "num" }, fmtSets(ex.last.sets), unitOf(ex.last.sets))));
   }
 
-  const labels = h("div", { class: "set-labels" }, h("span"), h("span", {}, "reps"), h("span", { class: "x" }, "×"), h("span", {}, "kg"), h("span"));
+  const labels = h("div", { class: `set-labels${timed ? " timed" : ""}` }, h("span"), h("span", {}, timed ? "tiempo" : "reps"),
+    h("span", { class: "x" }, "×"), h("span", {}, "kg"), timed ? h("span") : null, h("span"));
   const renumber = () => {
     [...list.children].forEach((row, i) => { row.querySelector(".n").textContent = i + 1; });
     labels.hidden = !list.children.length;
   };
 
   const save = (s) => queuePut(s.id, {
-    workout_id: w.id, exercise_id: ex.id, position: s.position, reps: s.reps, weight_kg: s.weight_kg,
+    workout_id: w.id, exercise_id: ex.id, position: s.position, reps: s.reps, seconds: s.seconds ?? null, weight_kg: s.weight_kg,
   });
 
   const addRow = (s, focus) => {
-    const reps = h("input", {
-      type: "text", inputmode: "numeric", pattern: "[0-9]*", "aria-label": "Repeticiones",
-      value: s.reps ?? "", enterkeyhint: "next",
-    });
+    // Normal exercises: reps × kg. Timed ones: time × kg, where the time is typed
+    // ("45", "1:30") or measured with the stopwatch (▶).
+    const reps = timed
+      ? h("input", {
+          type: "text", inputmode: "decimal", "aria-label": "Tiempo (segundos o min:seg)", placeholder: "seg",
+          value: fmtDur(s.seconds), enterkeyhint: "next",
+        })
+      : h("input", {
+          type: "text", inputmode: "numeric", pattern: "[0-9]*", "aria-label": "Repeticiones",
+          value: s.reps ?? "", enterkeyhint: "next",
+        });
     const kg = h("input", {
       type: "text", inputmode: "decimal", "aria-label": "Kilos", value: fmtKg(s.weight_kg), enterkeyhint: "done",
     });
     const onChange = () => {
-      const r = parseNum(reps.value);
-      s.reps = r == null ? null : Math.max(0, Math.round(r));
+      if (timed) {
+        s.seconds = parseDur(reps.value);
+        s.reps = null;
+      } else {
+        const r = parseNum(reps.value);
+        s.reps = r == null ? null : Math.max(0, Math.round(r));
+      }
       s.weight_kg = parseNum(kg.value);
       save(s);
     };
     reps.addEventListener("input", onChange);
     kg.addEventListener("input", onChange);
+    // "90" typed becomes "1:30" when you leave the field, so you see what was understood.
+    if (timed) reps.addEventListener("blur", () => { if (s.seconds != null) reps.value = fmtDur(s.seconds); });
     reps.addEventListener("keydown", (e) => { if (e.key === "Enter") kg.focus(); });
     kg.addEventListener("keydown", (e) => { if (e.key === "Enter") kg.blur(); });
     reps.addEventListener("focus", () => reps.select());
     kg.addEventListener("focus", () => kg.select());
 
+    const timeIt = (resume) => {
+      const i = ex.sets.indexOf(s);
+      const prev = ex.sets[i - 1]?.seconds ?? ex.last?.sets?.[i]?.seconds ?? ex.last?.sets?.at(-1)?.seconds;
+      openTimer({
+        name: ex.name, setNo: i + 1, targets: parseTargets(ex.target_reps), targetText: goal, prev, resume,
+        key: { workout_id: w.id, set_id: s.id },
+        onSave: (secs) => {
+          if (!ex.sets.includes(s)) return;  // the set was deleted meanwhile
+          s.seconds = secs; s.reps = null;
+          reps.value = fmtDur(secs);
+          save(s);
+          toast(`${fmtDur(secs)} guardado en la serie ${ex.sets.indexOf(s) + 1}`);
+        },
+      });
+    };
+    if (timed) timers.set(s.id, timeIt);
+
     const row = h("div", { class: "set" },
       h("span", { class: "n" }),
       reps, h("span", { class: "x" }, "×"), kg,
+      timed ? h("button", { class: "icon ghost set-timer", "aria-label": "Cronometrar esta serie", onclick: () => timeIt() }, "▶") : null,
       h("button", {
         class: "icon ghost set-del", "aria-label": "Borrar serie",
         onclick: () => {
           queueDel(s.id);
           ex.sets = ex.sets.filter((x) => x !== s);
+          timers.delete(s.id);
           row.remove(); renumber();
         },
       }, "✕"));
@@ -175,12 +219,15 @@ function exerciseCard(w, ex) {
       const s = {
         id: uuid(),
         position: (prev?.position ?? -1) + 1,
-        reps: ref?.reps ?? null,
+        reps: timed ? null : ref?.reps ?? null,
+        seconds: timed ? ref?.seconds ?? null : null,
         weight_kg: ref?.weight_kg ?? null,
       };
       ex.sets.push(s);
       save(s);
-      addRow(s, s.reps == null);
+      // A timed set starts empty-handed only if there is nothing to copy; the
+      // keyboard doesn't pop up for it, since you may want the stopwatch instead.
+      addRow(s, !timed && s.reps == null);
     },
   }, "+ Serie");
 
@@ -196,20 +243,21 @@ async function addExercise(w) {
   const add = async (picked, close) => {
     let ex = picked;
     if (!ex.id) {
-      try { ex = await api("/api/exercises", { method: "POST", body: { name: picked.name } }); }
+      try { ex = await api("/api/exercises", { method: "POST", body: { name: picked.name, kind: timedBox.checked ? "time" : "reps" } }); }
       catch (e) { toast(e instanceof OfflineError ? "Sin conexión: elige uno de la lista; los nuevos necesitan internet." : e.message); return; }
     }
     const draft = getDraft(w.id);
     if (draft && !draft.exercises.some((e) => e.id === ex.id)) {
-      draft.exercises.push({ id: ex.id, name: ex.name, target_sets: null, target_reps: null, sets: [], last: null, suggestion: null });
+      draft.exercises.push({ id: ex.id, name: ex.name, kind: ex.kind || "reps", target_sets: null, target_reps: null, sets: [], last: null, suggestion: null });
       putDraft(draft);
     }
     // One empty set so the exercise sticks to this workout.
-    queuePut(uuid(), { workout_id: w.id, exercise_id: ex.id, position: 0, reps: null, weight_kg: null });
+    queuePut(uuid(), { workout_id: w.id, exercise_id: ex.id, position: 0, reps: null, seconds: null, weight_kg: null });
     await flush();
     await close();
     rerender();
   };
+  const timedBox = h("input", { type: "checkbox" });
   sheet((close) => {
     const input = h("input", { placeholder: "Nombre del ejercicio", "aria-label": "Nombre del ejercicio" });
     return [
@@ -223,8 +271,15 @@ async function addExercise(w) {
           add(known || { name }, close);
         },
       }, input, h("button", { class: "primary", type: "submit" }, "Añadir")),
+      h("label", { class: "check" }, timedBox, "Nuevo ejercicio de tiempo (plancha, isométricos…)"),
       ...exercises.filter((e) => !inWorkout.has(e.id)).map((e) =>
         h("button", { class: "block", onclick: () => add(e, close) }, e.name)),
     ];
   });
+}
+
+// "30-45s" -> "0:30-0:45"; text that isn't a time is shown as written.
+function targetTime(t) {
+  const xs = parseTargets(t);
+  return xs.length ? xs.map(fmtDur).join("-") : t;
 }

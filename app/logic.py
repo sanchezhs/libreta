@@ -4,6 +4,9 @@ import math
 import sqlite3
 from datetime import date, timedelta
 
+# A set counts once it has reps (normal exercises) or seconds (timed holds).
+FILLED = "(s.reps IS NOT NULL OR s.seconds IS NOT NULL)"
+
 WEEKDAYS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 
 DEFAULT_SETTINGS = {
@@ -102,7 +105,7 @@ def routine_days(conn: sqlite3.Connection) -> list[dict]:
         "ORDER BY weekday IS NULL, weekday, position, id")]
     for d in days:
         d["exercises"] = [dict(r) for r in conn.execute(
-            "SELECT e.id, e.name, rde.target_sets, rde.target_reps "
+            "SELECT e.id, e.name, e.kind, rde.target_sets, rde.target_reps "
             "FROM routine_day_exercise rde JOIN exercise e ON e.id = rde.exercise_id "
             "WHERE rde.day_id = ? ORDER BY rde.position", (d["id"],))]
     return days
@@ -161,16 +164,21 @@ def week_view(conn: sqlite3.Connection, today: date) -> dict:
             "workouts": [{"id": w["id"], "name": w["name"]} for w in day_workouts],
         })
 
-    open_w = conn.execute(
-        "SELECT id, name, date FROM workout WHERE status = 'open' ORDER BY started_at DESC LIMIT 1"
-    ).fetchone()
+    # Only a workout started today is "in progress". One left open on an earlier day
+    # must not take over today's card (that showed yesterday's day as today's).
+    opens = [dict(r) for r in conn.execute(
+        "SELECT w.id, w.name, w.date, "
+        f"  (SELECT COUNT(*) FROM set_entry s WHERE s.workout_id = w.id AND {FILLED}) AS n_sets "
+        "FROM workout w WHERE w.status = 'open' ORDER BY w.started_at DESC")]
+    open_w = next((o for o in opens if o["date"] == today.isoformat()), None)
+    stale = [o for o in opens if o["date"] < today.isoformat()]
 
     todays = [p for p in pending if p["scheduled_date"] == today.isoformat()]
     late = [{**_day_brief(p), "date": p["scheduled_date"],
              "was": WEEKDAYS[parse_date(p["scheduled_date"]).weekday()]}
             for p in pending if p["scheduled_date"] != today.isoformat()]
     if open_w:
-        due = {"kind": "open", "workout": dict(open_w)}
+        due = {"kind": "open", "workout": {k: open_w[k] for k in ("id", "name", "date")}}
     elif todays:
         due = {"kind": "today", "day": _day_brief(todays[0])}
     else:
@@ -179,7 +187,26 @@ def week_view(conn: sqlite3.Connection, today: date) -> dict:
         done_today = any(w["date"] == today.isoformat() for w in workouts)
         due = {"kind": "done" if done_today else "rest", "next": _next_planned(days, today, done_day_ids)}
 
-    return {"week_start": ws.isoformat(), "strip": strip, "due": due, "pending": late}
+    return {"week_start": ws.isoformat(), "strip": strip, "due": due, "pending": late, "stale": stale}
+
+
+def close_stale_workouts(conn: sqlite3.Connection, before: str, finished_at: str) -> None:
+    """Close workouts still open from days before `before`: finished if they have sets,
+    deleted if they are empty (a workout started by mistake and never used)."""
+    for r in conn.execute("SELECT id FROM workout WHERE status = 'open' AND date < ?", (before,)).fetchall():
+        finish_workout(conn, r["id"], finished_at)
+
+
+def finish_workout(conn: sqlite3.Connection, wid: str, finished_at: str) -> str:
+    """Mark a workout as done. One with no filled-in set is deleted instead, so it
+    doesn't count as that routine day being done. Returns "done" or "deleted"."""
+    conn.execute("DELETE FROM set_entry WHERE workout_id = ? AND reps IS NULL AND seconds IS NULL", (wid,))
+    if not conn.execute("SELECT 1 FROM set_entry WHERE workout_id = ?", (wid,)).fetchone():
+        conn.execute("DELETE FROM workout WHERE id = ?", (wid,))
+        return "deleted"
+    conn.execute("UPDATE workout SET status = 'done', finished_at = COALESCE(finished_at, ?) WHERE id = ?",
+                 (finished_at, wid))
+    return "done"
 
 
 def _day_brief(d: dict) -> dict:
@@ -204,18 +231,20 @@ def round_to(x: float, step: float) -> float:
 
 
 def deload_suggestion(sets: list[dict], settings: dict) -> list[dict]:
-    """Keep the heaviest ceil(n * factor) sets (in original order), same reps."""
-    sets = [s for s in sets if s.get("reps")]
+    """Keep the heaviest ceil(n * factor) sets (in original order), same reps or time.
+    Among sets of equal weight the longest holds are kept."""
+    sets = [s for s in sets if s.get("reps") or s.get("seconds")]
     if not sets:
         return []
     keep = max(1, math.ceil(len(sets) * settings["deload_sets_factor"]))
-    ranked = sorted(range(len(sets)), key=lambda i: (-(sets[i]["weight_kg"] or 0), i))[:keep]
+    ranked = sorted(range(len(sets)),
+                    key=lambda i: (-(sets[i]["weight_kg"] or 0), -(sets[i].get("seconds") or 0), i))[:keep]
     out = []
     for i in sorted(ranked):
         w = sets[i]["weight_kg"] or 0
         if w:
             w = round_to(w * settings["deload_load_factor"], settings["weight_step"])
-        out.append({"reps": sets[i]["reps"], "weight_kg": w})
+        out.append({"reps": sets[i]["reps"], "seconds": sets[i].get("seconds"), "weight_kg": w})
     return out
 
 
@@ -223,7 +252,7 @@ def last_session(conn: sqlite3.Connection, exercise_id: int, exclude_workout: st
                  before: str | None = None, non_deload: bool = False) -> dict | None:
     q = ("SELECT w.id, w.date, w.is_deload FROM workout w "
          "WHERE EXISTS (SELECT 1 FROM set_entry s WHERE s.workout_id = w.id "
-         "              AND s.exercise_id = ? AND s.reps IS NOT NULL) "
+         f"              AND s.exercise_id = ? AND {FILLED}) "
          "AND w.id != ?")
     args: list = [exercise_id, exclude_workout or ""]
     if before:
@@ -235,10 +264,19 @@ def last_session(conn: sqlite3.Connection, exercise_id: int, exclude_workout: st
     w = conn.execute(q, args).fetchone()
     if not w:
         return None
-    sets = [dict(r) for r in conn.execute(
-        "SELECT reps, weight_kg FROM set_entry WHERE workout_id = ? AND exercise_id = ? "
-        "AND reps IS NOT NULL ORDER BY position", (w["id"], exercise_id))]
+    sets = session_sets(conn, w["id"], exercise_id)
     return {"workout_id": w["id"], "date": w["date"], "is_deload": bool(w["is_deload"]), "sets": sets}
+
+
+def session_sets(conn: sqlite3.Connection, workout_id: str, exercise_id: int) -> list[dict]:
+    return [dict(r) for r in conn.execute(
+        "SELECT reps, seconds, weight_kg FROM set_entry s WHERE workout_id = ? AND exercise_id = ? "
+        f"AND {FILLED} ORDER BY position", (workout_id, exercise_id))]
+
+
+def is_timed(conn: sqlite3.Connection, exercise_id: int) -> bool:
+    row = conn.execute("SELECT kind FROM exercise WHERE id = ?", (exercise_id,)).fetchone()
+    return bool(row) and row["kind"] == "time"
 
 
 # ---------- progression ----------
@@ -249,24 +287,31 @@ def e1rm(weight: float, reps: int) -> float:
 
 
 def exercise_series(conn: sqlite3.Connection, exercise_id: int) -> dict:
-    """One point per non-deload session: best estimated 1RM (or best reps if bodyweight)."""
+    """One point per non-deload session: best estimated 1RM, best reps if bodyweight,
+    or longest hold (seconds) for a timed exercise."""
+    timed = is_timed(conn, exercise_id)
+    col = "seconds" if timed else "reps"
     rows = conn.execute(
-        "SELECT w.id, w.date, s.reps, s.weight_kg FROM set_entry s "
+        "SELECT w.id, w.date, s.reps, s.seconds, s.weight_kg FROM set_entry s "
         "JOIN workout w ON w.id = s.workout_id "
-        "WHERE s.exercise_id = ? AND s.reps > 0 AND w.is_deload = 0 "
+        f"WHERE s.exercise_id = ? AND s.{col} > 0 AND w.is_deload = 0 "
         "ORDER BY w.date, w.started_at, s.position", (exercise_id,)).fetchall()
     bodyweight = all(not (r["weight_kg"] or 0) for r in rows)
     sessions: dict[str, dict] = {}
     for r in rows:
         w = r["weight_kg"] or 0
-        value = r["reps"] if bodyweight else e1rm(w, r["reps"])
+        if timed:
+            value = r["seconds"] + w / 1000  # longest hold; heavier wins a tie
+        else:
+            value = r["reps"] if bodyweight else e1rm(w, r["reps"])
         s = sessions.setdefault(r["id"], {"date": r["date"], "value": -1, "best": None})
         if value > s["value"]:
             s["value"] = value
-            s["best"] = {"reps": r["reps"], "weight_kg": w}
-    points = [{"date": s["date"], "value": round(s["value"], 1), "best": s["best"]}
-              for s in sessions.values()]
-    return {"metric": "reps" if bodyweight else "e1rm", "points": points}
+            s["best"] = {"reps": r["reps"], "seconds": r["seconds"], "weight_kg": w}
+    points = [{"date": s["date"], "value": s["best"]["seconds"] if timed else round(s["value"], 1),
+               "best": s["best"]} for s in sessions.values()]
+    metric = "seconds" if timed else "reps" if bodyweight else "e1rm"
+    return {"metric": metric, "points": points}
 
 
 def progress_data(conn: sqlite3.Connection, settings: dict) -> dict:
@@ -276,31 +321,39 @@ def progress_data(conn: sqlite3.Connection, settings: dict) -> dict:
     order: dict[int, int] = {}
     for i, ex_id in enumerate(routine_ids):
         order.setdefault(ex_id, i)
+    kinds = {r["id"]: r["kind"] for r in conn.execute("SELECT id, kind FROM exercise")}
     rows = conn.execute(
-        "SELECT w.id AS wid, w.date, w.is_deload, s.exercise_id, s.reps, s.weight_kg "
+        "SELECT w.id AS wid, w.date, w.is_deload, s.exercise_id, s.reps, s.seconds, s.weight_kg "
         "FROM set_entry s JOIN workout w ON w.id = s.workout_id "
-        "WHERE s.reps > 0 ORDER BY w.date, w.started_at, s.position").fetchall()
+        "WHERE s.reps > 0 OR s.seconds > 0 ORDER BY w.date, w.started_at, s.position").fetchall()
 
     sessions: dict[tuple, dict] = {}
     for r in rows:
+        timed = kinds.get(r["exercise_id"]) == "time"
+        if (r["seconds"] if timed else r["reps"]) is None:
+            continue  # a set of the other kind, left from before the exercise changed type
         key = (r["exercise_id"], r["wid"])
         w = r["weight_kg"] or 0
+        reps, secs = r["reps"] or 0, r["seconds"] or 0
         s = sessions.get(key)
         if s is None:
             s = sessions[key] = {"exercise_id": r["exercise_id"], "date": r["date"], "workout_id": r["wid"],
                                  "is_deload": bool(r["is_deload"]), "sets": 0, "reps": 0, "volume": 0.0,
-                                 "e1rm": 0.0, "top_weight": 0.0, "max_reps": 0, "best": None, "_best": -1}
+                                 "e1rm": 0.0, "top_weight": 0.0, "max_reps": 0, "max_seconds": 0,
+                                 "total_seconds": 0, "best": None, "_best": -1}
         s["sets"] += 1
-        s["reps"] += r["reps"]
-        s["volume"] += r["reps"] * w
-        s["max_reps"] = max(s["max_reps"], r["reps"])
+        s["reps"] += reps
+        s["volume"] += reps * w
+        s["max_reps"] = max(s["max_reps"], reps)
+        s["max_seconds"] = max(s["max_seconds"], secs)
+        s["total_seconds"] += secs
         s["top_weight"] = max(s["top_weight"], w)
-        est = e1rm(w, r["reps"]) if w else r["reps"]
+        est = secs + w / 1000 if timed else e1rm(w, reps) if w else reps
         if est > s["_best"]:
             s["_best"] = est
-            s["best"] = {"reps": r["reps"], "weight_kg": w}
-        if w:
-            s["e1rm"] = max(s["e1rm"], e1rm(w, r["reps"]))
+            s["best"] = {"reps": r["reps"], "seconds": r["seconds"], "weight_kg": w}
+        if w and not timed:
+            s["e1rm"] = max(s["e1rm"], e1rm(w, reps))
 
     names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM exercise")}
     by_ex: dict[int, list] = {}
@@ -309,19 +362,20 @@ def progress_data(conn: sqlite3.Connection, settings: dict) -> dict:
         s["e1rm"] = round(s["e1rm"], 1)
         s["volume"] = round(s["volume"], 1)
         by_ex.setdefault(s.pop("exercise_id"), []).append(s)
-    exercises = [{"id": ex_id, "name": names.get(ex_id, "?"), "in_routine": ex_id in order,
+    exercises = [{"id": ex_id, "name": names.get(ex_id, "?"), "kind": kinds.get(ex_id, "reps"),
+                  "in_routine": ex_id in order,
                   "bodyweight": all(not s["top_weight"] for s in ss), "sessions": ss}
                  for ex_id, ss in by_ex.items()]
     for ex_id in order:  # routine exercises without data still show up
         if ex_id not in by_ex:
-            exercises.append({"id": ex_id, "name": names[ex_id], "in_routine": True,
-                              "bodyweight": False, "sessions": []})
+            exercises.append({"id": ex_id, "name": names[ex_id], "kind": kinds.get(ex_id, "reps"),
+                              "in_routine": True, "bodyweight": False, "sessions": []})
     exercises.sort(key=lambda e: (order.get(e["id"], 10**6), e["name"].lower()))
 
     weeks: dict[str, dict] = {}
     for w in conn.execute(
             "SELECT w.date, w.is_deload, "
-            "  (SELECT COUNT(*) FROM set_entry s WHERE s.workout_id = w.id AND s.reps > 0) AS n "
+            "  (SELECT COUNT(*) FROM set_entry s WHERE s.workout_id = w.id AND (s.reps > 0 OR s.seconds > 0)) AS n "
             "FROM workout w"):
         ws = week_start(parse_date(w["date"])).isoformat()
         wk = weeks.setdefault(ws, {"week_start": ws, "sets": 0, "workouts": 0, "deload": False})

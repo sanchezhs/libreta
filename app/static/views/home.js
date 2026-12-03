@@ -1,6 +1,6 @@
 import * as nav from "../nav.js";
 import { toT } from "../charts.js";
-import { api, fmtDate, fmtKg, fmtSet, dropDraft, getPlan, h, isQueued, openDrafts, putDraft, queueStart, sheet, sparkline, toast, todayISO, uuid } from "../lib.js";
+import { api, flush, fmtDate, fmtDur, fmtKg, fmtSet, isFilled, unitOf, dropDraft, getPlan, h, isQueued, openDrafts, parseISO, putDraft, queueFinish, queueStart, sheet, sparkline, toast, todayISO, uuid } from "../lib.js";
 
 const LETTERS = ["L", "M", "X", "J", "V", "S", "D"];
 const STATUS_TEXT = {
@@ -28,18 +28,26 @@ export async function start(dayId) {
 function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 
 export async function renderHome() {
-  const data = await api("/api/home", { today: true });
-  getPlan();  // refresh the copy kept for starting workouts offline
+  // The plan is also the copy kept on the phone for starting workouts offline.
+  const [data, plan] = await Promise.all([api("/api/home", { today: true }), getPlan()]);
+  const today = todayISO();
+  data.stale = data.stale || [];
+  // Offline, the service worker may answer with a home saved on an earlier day.
+  // Its "today" card would offer that day's workout: work today's out from the plan.
+  if (data._offline && data.today !== today) offlineToday(data, plan, today);
   // Local state the server (or its saved copy) doesn't know yet.
   for (const d of openDrafts()) {
-    const serverOpen = data.due.kind === "open" && data.due.workout.id === d.id;
-    if (serverOpen) continue;
-    if (data._offline || isQueued(d.id)) data.due = { kind: "open", workout: { id: d.id, name: d.name } };
-    else dropDraft(d.id);  // online and the server says it's no longer open
+    const known = (data.due.kind === "open" && data.due.workout.id === d.id) || data.stale.some((s) => s.id === d.id);
+    if (known) continue;
+    if (!data._offline && !isQueued(d.id)) { dropDraft(d.id); continue; }  // the server says it's no longer open
+    const brief = { id: d.id, name: d.name, date: d.date };
+    if (d.date === today) data.due = { kind: "open", workout: brief };
+    else data.stale.push({ ...brief, n_sets: d.exercises.reduce((a, e) => a + e.sets.filter(isFilled).length, 0) });
   }
   if (data.due.kind === "open" && isQueued(`finish:${data.due.workout.id}`)) {
     data.due = { kind: "done", next: null };
   }
+  data.stale = data.stale.filter((s) => !isQueued(`finish:${s.id}`));
   const out = [];
 
   out.push(h("div", { class: "row between" },
@@ -54,6 +62,7 @@ export async function renderHome() {
     return out;
   }
 
+  out.push(staleCard(data));
   out.push(dueCard(data));
   out.push(pendingCard(data));
   out.push(deloadCard(data));
@@ -113,6 +122,42 @@ function pendingCard(data) {
 }
 
 function renderHomeAgain() { nav.refresh(); }
+
+// Workouts left open on an earlier day. They used to take over today's card; now
+// they wait here until you finish them (an empty one is discarded on finishing).
+// Starting today's workout also closes them.
+function staleCard(data) {
+  if (!data.stale.length) return null;
+  return h("section", { class: "card", style: "gap:4px;padding:12px 16px" },
+    h("div", { class: "eyebrow" }, "Sin terminar"),
+    data.stale.map((w) => h("div", { class: "row between" },
+      h("span", {}, h("strong", {}, w.name),
+        h("span", { class: "muted small" }, ` · ${fmtDate(w.date, { weekday: "long", day: "numeric" })}`,
+          w.n_sets ? "" : " · vacío")),
+      h("div", { class: "row", style: "gap:0" },
+        h("button", { class: "ghost small", onclick: () => nav.go(`#/w/${w.id}`) }, "Ver"),
+        h("button", {
+          class: "ghost small", onclick: async () => {
+            queueFinish(w.id);
+            dropDraft(w.id);
+            await flush();
+            toast(w.n_sets ? "Entreno terminado" : "Entreno vacío descartado");
+            renderHomeAgain();
+          },
+        }, w.n_sets ? "Terminar" : "Descartar")))));
+}
+
+// Today's card from the plan kept on the phone, for when the saved home is from another day.
+function offlineToday(data, plan, today) {
+  const wd = (parseISO(today).getDay() + 6) % 7;  // Monday = 0
+  const day = plan?.days.find((d) => d.weekday === wd);
+  data.today = today;
+  data.pending = [];
+  if (data.due.kind === "open") data.stale.push({ ...data.due.workout, n_sets: 1 });
+  data.due = day
+    ? { kind: "today", day: { id: day.id, name: day.name, exercises: day.exercises.map((e) => e.name) } }
+    : { kind: "rest", next: null };
+}
 
 async function pickDay() {
   // From the plan kept on the phone, so it works without a connection.
@@ -206,23 +251,23 @@ function progressCard(data) {
     const last = p.last;
     let delta = h("span", { class: "delta flat" }, "—");
     if (p.delta != null) {
-      const unit = p.metric === "reps" ? " reps" : " kg";
       const cls = p.delta > 0 ? "up" : p.delta < 0 ? "down" : "flat";
       const arrow = p.delta > 0 ? "↑" : p.delta < 0 ? "↓" : "=";
-      delta = h("span", { class: `delta ${cls}`, title: `vs. ${p.delta_since}` },
-        `${arrow} ${fmtKg(Math.abs(p.delta))}${unit}`);
+      const amount = p.metric === "seconds" ? `${Math.abs(p.delta)} s`
+        : `${fmtKg(Math.abs(p.delta))}${p.metric === "reps" ? " reps" : " kg"}`;
+      delta = h("span", { class: `delta ${cls}`, title: `vs. ${p.delta_since}` }, `${arrow} ${amount}`);
     }
     // [ name ..................... ↑ 12,5 kg ]
     // [ 8×52,5 kg            ~~~sparkline~~~ ]
     return h("a", { class: "prog", href: `#/progreso/${p.exercise_id}` },
       h("span", { class: "name" }, p.name),
       delta,
-      h("span", { class: "muted small num" }, last ? `${fmtSet(last.best)}${last.best.weight_kg ? " kg" : " reps"}` : "Sin datos aún"),
+      h("span", { class: "muted small num" }, last ? `${fmtSet(last.best)}${unitOf([last.best])}` : "Sin datos aún"),
       sparkline(p.points, 96, 24));
   });
   return h("section", { class: "card" },
     h("div", {},
       h("h3", {}, "Progresión"),
-      h("p", { class: "muted small", style: "margin:2px 0 0" }, "Mejor serie de la última sesión y cambio del 1RM estimado en ~4 semanas (sin descargas).")),
+      h("p", { class: "muted small", style: "margin:2px 0 0" }, "Mejor serie de la última sesión y cambio en ~4 semanas del 1RM estimado (o reps, o tiempo), sin descargas.")),
     rows.length ? h("div", {}, rows) : h("p", { class: "empty" }, "Añade ejercicios a tu rutina."));
 }
