@@ -88,6 +88,17 @@ window.addEventListener("unhandledrejection", (e) => {
 // Offline support. Service workers only run on https:// or localhost.
 if ("serviceWorker" in navigator && window.isSecureContext) {
   navigator.serviceWorker.register("/sw.js").catch(() => {});
+  // A new version took over while the app was open: this page still runs the old
+  // modules, and anything it loads from now on would be new. Reload to run one
+  // version, but not in the middle of something (typing, a sheet, the stopwatch):
+  // then wait until the app goes to the background.
+  let controlled = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!controlled) { controlled = true; return; }   // first install: the page is already up to date
+    const busy = () => document.activeElement?.matches("input, select, textarea") || !document.getElementById("sheet")?.hidden;
+    if (!busy()) { location.reload(); return; }
+    document.addEventListener("visibilitychange", () => { if (document.hidden) location.reload(); }, { once: true });
+  });
 }
 window.addEventListener("hashchange", route);
 initQueue();

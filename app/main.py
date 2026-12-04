@@ -656,7 +656,21 @@ async def save_pose_recording(request: Request):
 
 # ---------- static ----------
 
-app.mount("/static", StaticFiles(directory=STATIC), name="static")
+class RevalidatedStatic(StaticFiles):
+    """Static files the browser must revalidate (ETag → 304) before reusing. Without
+    this, a phone may treat an old copy as fresh for days, and a new service worker
+    would store it: new and old modules mixed, e.g. a link to a screen the old router
+    doesn't know. The offline copy lives in the service worker's cache, not here.
+    The MediaPipe model and runtime (lab/vendor) never change: those may be kept."""
+
+    def file_response(self, full_path, stat_result, scope, status_code=200):
+        res = super().file_response(full_path, stat_result, scope, status_code)
+        res.headers["Cache-Control"] = ("public, max-age=604800" if "/vendor/" in str(full_path).replace("\\", "/")
+                                        else "no-cache")
+        return res
+
+
+app.mount("/static", RevalidatedStatic(directory=STATIC), name="static")
 
 
 @app.get("/")

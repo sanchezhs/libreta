@@ -321,3 +321,10 @@ def test_hold_pose_rejects_bad_shapes(client):
     assert client.post("/api/holds", json={"holds": [{**hold, "pose": pose}]}).status_code == 200
     for bad in ({"f": [[0.1] * 5]}, {"joints": [11, 40]}, {"side": 0}, {"fps": 0}):
         assert client.post("/api/holds", json={"holds": [{**hold, "pose": {**pose, **bad}}]}).status_code == 422
+
+
+def test_static_files_are_revalidated(client):
+    # app files: always revalidated, so a new service worker never stores an old copy
+    assert client.get("/static/app.js").headers["cache-control"] == "no-cache"
+    sw = client.get("/sw.js").text
+    assert 'cache: "reload"' in sw

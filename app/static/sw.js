@@ -10,7 +10,11 @@ const DATA_CACHE = "libreta-data-v1";
 const TIMEOUT_MS = 4000;
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(SHELL_CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: "reload" skips the browser's HTTP cache: the new version must store the
+  // new files, never an old copy the browser still considers fresh.
+  event.waitUntil(caches.open(SHELL_CACHE)
+    .then((c) => c.addAll(SHELL.map((url) => new Request(url, { cache: "reload" }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
