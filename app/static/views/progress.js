@@ -1,4 +1,4 @@
-import { api, fmtDate, fmtDur, fmtKg, fmtSet, h, todayISO, unitOf } from "../lib.js";
+import { api, fmtDate, fmtDur, fmtKg, fmtSet, h, todayISO, unitOf, withHelp } from "../lib.js";
 import { columnChart, dataTable, lineChart, toT } from "../charts.js";
 import { drawSkill } from "./holds.js";
 import { SKILLS, skillOf } from "../skills.js";
@@ -59,7 +59,7 @@ export async function renderProgress(focusId) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   };
 
-  const rangeRow = h("div", { class: "seg", role: "group", "aria-label": "Periodo" });
+  const rangeRow = h("div", { class: "seg small", role: "group", "aria-label": "Periodo" });
   const exCard = h("section", { class: "card" });
   const cmpCard = h("section", { class: "card" });
   const weekCard = h("section", { class: "card" });
@@ -84,15 +84,33 @@ export async function renderProgress(focusId) {
     for (const c of skillCards) drawSkill(c.card, c.slug, c.skill, c.holds, from, store);
   };
 
-  root.append(h("h1", {}, "Progreso"), rangeRow);
-  if (!withData.length) {
+  // Sections, so you go straight to what you came for instead of scrolling it all.
+  const sections = [
+    withData.length ? ["fuerza", "Fuerza", [exCard, cmpCard]] : null,
+    skillCards.length ? ["skills", skillCards.length === 1 ? skillCards[0].skill.name : "Habilidades", skillCards.map((c) => c.card)] : null,
+    withData.length ? ["constancia", "Constancia", [weekCard]] : null,
+  ].filter(Boolean);
+  let section = store.get("section", sections[0]?.[0]);
+  if (!sections.some(([k]) => k === section)) section = sections[0]?.[0];
+  const body = h("div", { class: "stack", style: "gap:16px" });
+  const tabs = h("div", { class: "seg", role: "tablist", "aria-label": "Sección" });
+  const showSection = () => {
+    tabs.replaceChildren(...sections.map(([k, label]) => h("button", {
+      class: k === section ? "on" : "", role: "tab", "aria-selected": String(k === section),
+      onclick: () => { section = k; store.set("section", k); showSection(); },
+    }, label)));
+    body.replaceChildren(...sections.find(([k]) => k === section)[2]);
+  };
+
+  root.append(h("h1", {}, "Progreso"));
+  if (!sections.length) {
     root.append(h("p", { class: "empty" }, "Cuando apuntes tus primeros entrenos verás aquí tus gráficas."));
-  } else {
-    root.append(exCard, cmpCard, weekCard);
+    return root;
   }
-  root.append(...skillCards.map((c) => c.card));
-  if (withData.length || holds.length) draw();
-  else rangeRow.remove();
+  if (sections.length > 1) root.append(tabs);
+  root.append(rangeRow, body);
+  draw();
+  showSection();
   return root;
 }
 
@@ -150,9 +168,8 @@ function drawExercise(card, data, state, from) {
     ? h("div", { class: "viz-legend" }, h("span", {}, h("i", { class: "ring" }), "sesión de descarga (no cuenta para la línea)")) : null;
 
   card.replaceChildren(
-    h("div", { class: "row between" }, h("h2", {}, "Por ejercicio")),
+    ...withHelp("Por ejercicio", M.help, `metric.${metric}`),
     select, seg,
-    h("p", { class: "muted small", style: "margin:0" }, M.help),
     tiles, chart, hollowNote, deloadToggle,
     dataTable(["Fecha", M.label, "Series", "Mejor serie"],
       [...sessions].reverse().map((s) => [fmtDate(s.date), fmtV(s[metric]) + (s.is_deload ? " (descarga)" : ""), s.sets, s.best ? bestSet(s.best) : "—"])));
@@ -176,14 +193,17 @@ function drawCompare(card, data, state, from) {
     store.set("compare", state.compare);
     drawCompare(card, data, state, from);
   };
-  const chips = h("div", { class: "chips" }, candidates.map((e) => {
-    const i = chosen.indexOf(e.id);
-    return h("button", {
-      class: `chip toggle${i >= 0 ? " on" : ""}`, "aria-pressed": String(i >= 0),
-      disabled: i < 0 && chosen.length >= 4,
-      onclick: () => toggle(e.id),
-    }, i >= 0 ? h("i", { class: "key", style: `background:${SERIES[i]}` }) : null, e.name);
+  // the chosen ones (tap × to drop) and a list to add more: no wall of buttons
+  const chips = h("div", { class: "chips" }, chosen.map((id, i) => {
+    const e = candidates.find((x) => x.id === id);
+    return h("span", { class: "chip toggle on removable" },
+      h("i", { class: "key", style: `background:${SERIES[i]}` }), e.name,
+      h("button", { "aria-label": `Quitar ${e.name}`, onclick: () => toggle(id) }, "×"));
   }));
+  const add = chosen.length < 4 ? h("select", { "aria-label": "Añadir ejercicio a la comparación",
+    onchange: (ev) => { if (ev.target.value) toggle(Number(ev.target.value)); } },
+    h("option", { value: "" }, `+ Añadir ejercicio (${4 - chosen.length} más)`),
+    candidates.filter((e) => !chosen.includes(e.id)).map((e) => h("option", { value: e.id }, e.name))) : null;
 
   // Index each exercise to its first non-deload session in the range = 0 %.
   const series = chosen.map((id, i) => {
@@ -200,10 +220,9 @@ function drawCompare(card, data, state, from) {
   });
   const pct = (v) => `${v > 0 ? "+" : ""}${Math.round(v)} %`;
   card.replaceChildren(
-    h("h2", {}, "Comparar ejercicios"),
-    h("p", { class: "muted small", style: "margin:0" },
-      "Mejora en % desde la primera sesión del periodo (1RM estimado; reps en ejercicios sin lastre; tiempo en los de tiempo). Así puedes comparar ejercicios con pesos muy distintos. Elige hasta 4."),
-    chips,
+    ...withHelp("Comparar ejercicios",
+      "Mejora en % desde la primera sesión del periodo (1RM estimado; reps en ejercicios sin lastre; tiempo en los de tiempo). Así puedes comparar ejercicios con pesos muy distintos. Elige hasta 4.", "compare"),
+    chips, add,
     chosen.length ? lineChart(series, { yFormat: pct, valueFormat: pct, baseline: 0, label: "Mejora relativa por ejercicio" })
       : h("p", { class: "empty" }, "Elige algún ejercicio."),
     chosen.length ? dataTable(["Ejercicio", "Sesiones", "Cambio"], series.map((s) => [s.name, s.points.length, s.points.length ? pct(s.points.at(-1).v) : "—"])) : null);

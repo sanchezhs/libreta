@@ -36,10 +36,42 @@ export function svg(tag, attrs = {}, ...children) {
   return el;
 }
 
-export function toast(msg) {
-  const t = h("div", { class: "toast", role: "status" }, msg);
+/**
+ * A short message at the bottom. With { action, onAction } it carries a button (e.g.
+ * "Deshacer") and stays a bit longer; onTimeout runs if it goes away untouched.
+ */
+export function toast(msg, { action, onAction, onTimeout, duration } = {}) {
+  document.querySelectorAll(".toast.has-action").forEach((t) => t._finish?.());   // one undo at a time
+  const t = h("div", { class: `toast${action ? " has-action" : ""}`, role: "status" }, h("span", {}, msg));
+  let done = false;
+  const finish = (acted) => {
+    if (done) return;
+    done = true; clearTimeout(timer); t.remove();
+    if (acted) onAction?.(); else onTimeout?.();
+  };
+  t._finish = () => finish(false);
+  if (action) t.append(h("button", { class: "toast-action", onclick: () => finish(true) }, action));
   document.body.append(t);
-  setTimeout(() => t.remove(), 2200);
+  const timer = setTimeout(() => finish(false), duration ?? (action ? 5000 : 2200));
+  return { dismiss: () => finish(false) };
+}
+
+/**
+ * Help text behind an ⓘ button: [title …… ⓘ] and the text below, shown on demand.
+ * The choice is remembered per text key, so once read it stays out of the way.
+ */
+export function withHelp(title, text, key) {
+  const k = `libreta.help.${key}`;
+  let open = false;
+  try { open = localStorage.getItem(k) === "1"; } catch {}
+  const p = h("p", { class: "muted small help-text", style: "margin:0" }, text);
+  p.hidden = !open;
+  const btn = h("button", { class: "info", "aria-label": `Qué es: ${typeof title === "string" ? title : key}`, "aria-expanded": String(open),
+    onclick: () => {
+      open = !open; p.hidden = !open; btn.setAttribute("aria-expanded", String(open));
+      try { localStorage.setItem(k, open ? "1" : "0"); } catch {}
+    } }, "i");
+  return [h("div", { class: "row between nowrap" }, typeof title === "string" ? h("h2", { style: "margin:0" }, title) : title, btn), p];
 }
 
 // Bottom sheet. It gets its own history entry, so the phone's back button/gesture

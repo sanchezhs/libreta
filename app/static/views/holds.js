@@ -1,7 +1,7 @@
 // Progress card for one static skill (handstand, front lever...): weekly charts of the
 // holds measured from video. Everything skill-specific comes from the registry in
 // ../skills.js; this file only knows "holds with seconds and some metrics".
-import { fmtDate, h } from "../lib.js";
+import { fmtDate, h, withHelp } from "../lib.js";
 import { dataTable, lineChart, toT } from "../charts.js";
 import { fmt } from "../skills.js";
 
@@ -127,9 +127,8 @@ export function drawSkill(card, slug, skill, holds, from, store) {
   const cols = skill.metrics.filter((m) => m.column && m.key !== "seconds");
   const label = (hd) => skill.variants[hd.variant]?.label || hd.variant;
   card.replaceChildren(...[
-    h("h2", {}, skill.name),
+    ...withHelp(skill.name, M.help, `skill.${slug}.${M.key}`),
     ...(seg ? [seg] : []),
-    h("p", { class: "muted small", style: "margin:0" }, M.help),
     ...tiles(skill, inRange),
     inRange.length ? chart(skill, M, inRange) : h("p", { class: "empty" }, "Sin aguantes en este periodo."),
     skill.review ? holdList(skill, inRange) : null,

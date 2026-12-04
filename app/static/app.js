@@ -18,7 +18,7 @@ const routes = [
   [/^#\/historial$/, "historial", () => renderHistory(), null],
   [/^#\/ejercicio\/(\d+)$/, "historial", (m) => renderExercise(Number(m[1])), "#/historial"],
   [/^#\/rutina$/, "rutina", () => renderRoutine(), null],
-  [/^#\/ajustes$/, "rutina", () => renderSettings(), "#/rutina"],
+  [/^#\/ajustes$/, null, () => renderSettings(), "#/"],
 ];
 
 let current = null;  // { parent }
@@ -53,6 +53,8 @@ async function route() {
     if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
   topbar(info, parent);
+  const gear = document.querySelector(".topbar .gear");
+  if (hash.startsWith("#/ajustes")) gear.setAttribute("aria-current", "page"); else gear.removeAttribute("aria-current");
   // Send pending changes first so the next screen reads fresh data, but never
   // keep the screen waiting on a bad connection: what's queued is shown anyway.
   await Promise.race([flush(), new Promise((r) => setTimeout(r, 2000))]);

@@ -36,7 +36,8 @@ export async function renderWorkout(wid) {
           } catch (e) { toast(e.message); return; }
           rerender(wid);
         },
-      }, h("span", { class: "switch-label" }, "Descarga"), h("span", { class: "switch-track", "aria-hidden": "true" }, h("span", { class: "switch-thumb" })))));
+      }, h("span", { class: "switch-label" }, "Descarga"), h("span", { class: "switch-track", "aria-hidden": "true" }, h("span", { class: "switch-thumb" })))),
+    w.status === "done" ? summary(w) : null);
   root.append(header);
 
   const timers = new Map();  // set id -> opens the stopwatch for that set
@@ -85,6 +86,44 @@ export async function renderWorkout(wid) {
 
 function rerender() { nav.refresh(); }
 
+// ---- comparing with last time ----
+// A set "scores" by what matters for its kind: seconds for timed sets, estimated 1RM
+// (Epley) when both have weight, reps when neither does. Mixed (weight now, none
+// before) isn't comparable: no arrow rather than a misleading one.
+function compareSets(s, ref, timed) {
+  if (!ref || !isFilled(s)) return 0;
+  if (timed) return s.seconds == null || ref.seconds == null ? 0 : Math.sign(s.seconds - ref.seconds);
+  if (s.reps == null || ref.reps == null) return 0;
+  const kg = s.weight_kg || 0, rkg = ref.weight_kg || 0;
+  if (kg > 0 && rkg > 0) {
+    const a = kg * (1 + s.reps / 30), b = rkg * (1 + ref.reps / 30);
+    return Math.abs(a - b) < 0.05 ? 0 : Math.sign(a - b);
+  }
+  return kg === 0 && rkg === 0 ? Math.sign(s.reps - ref.reps) : 0;
+}
+const refSet = (ex, i) => ex.last?.sets?.[i];
+const comparable = (w, ex) => !w.is_deload && ex.last?.sets?.length;
+
+/** Finished workout: what you did, at a glance. */
+function summary(w) {
+  const filled = w.exercises.flatMap((e) => e.sets.filter(isFilled).map((s) => ({ s, e })));
+  const volume = filled.reduce((a, { s, e }) => a + (e.kind !== "time" && s.reps && s.weight_kg ? s.reps * s.weight_kg : 0), 0);
+  const better = w.exercises.filter((e) => comparable(w, e) && e.sets.filter(isFilled).some((s, i) => compareSets(s, refSet(e, i), e.kind === "time") > 0));
+  const mins = w.started_at && w.finished_at ? Math.round((new Date(w.finished_at) - new Date(w.started_at)) / 60000) : null;
+  const holds = filled.filter(({ s }) => s.id.startsWith("v:"));
+  const tile = (label, value) => h("div", { class: "sum-tile" }, h("span", {}, label), h("strong", {}, value));
+  const tiles = [
+    mins != null && mins > 0 && mins < 6 * 60 ? tile("Duración", mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${String(mins % 60).padStart(2, "0")}`) : null,
+    tile("Series", String(filled.length)),
+    volume ? tile("Volumen", `${Math.round(volume).toLocaleString("es-ES")} kg`) : null,
+    !w.is_deload ? tile("Mejoras", `${better.length} de ${w.exercises.filter((e) => e.sets.some(isFilled)).length} ejercicios`) : null,
+    holds.length ? tile("Aguantes", `${holds.length} · mejor ${fmtDur(Math.max(...holds.map(({ s }) => s.seconds || 0)))}`) : null,
+  ].filter(Boolean);
+  return h("div", { class: "stack", style: "gap:8px; margin-top:12px" },
+    h("div", { class: "sum-tiles" }, tiles),
+    better.length ? h("div", { class: "muted small" }, "↑ mejor que la última vez en ", better.map((e) => e.name).join(", ")) : null);
+}
+
 
 // Apply changes still waiting in the save queue (e.g. the page was reloaded offline).
 function mergePending(w) {
@@ -113,17 +152,11 @@ function exerciseCard(w, ex, timers) {
     : ex.target_sets ? `${ex.target_sets} series` : goal;
   // [ Name               (Reps|Tiempo) ]
   // [ Objetivo 3 × 8-10                ]
-  const kind = timed ? "time" : "reps";
-  const kindSeg = h("div", { class: "seg small kind-seg", role: "group", "aria-label": `${ex.name}: se mide en` },
-    [["reps", "Reps"], ["time", "Tiempo"]].map(([k, label]) => h("button", {
-      class: k === kind ? "on" : "", "aria-pressed": String(k === kind),
-      onclick: () => { if (k !== kind) changeKind(w, ex, k); },
-    }, label)));
   const head = h("div", { class: "ex-head" },
     h("div", { class: "ex-title" },
       h("a", { href: `#/ejercicio/${ex.id}` }, ex.name),
       target ? h("div", { class: "muted small" }, `Objetivo ${target}`) : null),
-    kindSeg);
+    h("button", { class: "icon ghost ex-menu", "aria-label": `Opciones de ${ex.name}`, onclick: () => exerciseMenu(w, ex) }, "⋯"));
   card.append(head);
 
   if (ex.suggestion && ex.suggestion.sets.length) {
@@ -139,6 +172,7 @@ function exerciseCard(w, ex, timers) {
 
   const labels = h("div", { class: `set-labels${timed ? " timed" : ""}` }, h("span"), h("span", {}, timed ? "tiempo" : "reps"),
     h("span", { class: "x" }, "×"), h("span", {}, "kg"), timed ? h("span") : null, h("span"));
+  const refreshTrends = () => { for (const row of list.children) row._trend?.(); };   // positions shift after a delete
   const renumber = () => {
     [...list.children].forEach((row, i) => { row.querySelector(".n").textContent = i + 1; });
     labels.hidden = !list.children.length;
@@ -163,6 +197,13 @@ function exerciseCard(w, ex, timers) {
     const kg = h("input", {
       type: "text", inputmode: "decimal", "aria-label": "Kilos", value: fmtKg(s.weight_kg), enterkeyhint: "done",
     });
+    const trend = h("span", { class: "trend" });
+    const showTrend = () => {
+      const c = comparable(w, ex) ? compareSets(s, refSet(ex, ex.sets.indexOf(s)), timed) : 0;
+      trend.textContent = c > 0 ? "↑" : c < 0 ? "↓" : "";
+      trend.className = `trend${c > 0 ? " up" : c < 0 ? " down" : ""}`;
+      trend.setAttribute("aria-label", c > 0 ? "mejor que la última vez" : c < 0 ? "peor que la última vez" : "");
+    };
     const onChange = () => {
       if (timed) {
         s.seconds = parseDur(reps.value);
@@ -173,6 +214,7 @@ function exerciseCard(w, ex, timers) {
       }
       s.weight_kg = parseNum(kg.value);
       save(s);
+      showTrend();
     };
     reps.addEventListener("input", onChange);
     kg.addEventListener("input", onChange);
@@ -193,7 +235,7 @@ function exerciseCard(w, ex, timers) {
           if (!ex.sets.includes(s)) return;  // the set was deleted meanwhile
           s.seconds = secs; s.reps = null;
           reps.value = fmtDur(secs);
-          save(s);
+          save(s); showTrend();
           toast(`${fmtDur(secs)} guardado en la serie ${ex.sets.indexOf(s) + 1}`);
         },
       });
@@ -201,7 +243,7 @@ function exerciseCard(w, ex, timers) {
     if (timed) timers.set(s.id, timeIt);
 
     const row = h("div", { class: "set" },
-      h("span", { class: "n" }),
+      h("span", { class: "n-cell" }, h("span", { class: "n" }), trend),
       reps, h("span", { class: "x" }, "×"), kg,
       // sets logged from a video open their hold (skeleton / video); the rest, the stopwatch
       s.id.startsWith("v:")
@@ -211,14 +253,28 @@ function exerciseCard(w, ex, timers) {
       h("button", {
         class: "icon ghost set-del", "aria-label": "Borrar serie",
         onclick: () => {
-          queueDel(s.id);
+          // Gone from the screen at once; really deleted only if not undone in 5 s
+          // (or when the app goes to the background), so a stray tap costs nothing.
+          const at = ex.sets.indexOf(s), next = row.nextSibling;
           ex.sets = ex.sets.filter((x) => x !== s);
-          timers.delete(s.id);
-          row.remove(); renumber();
+          row.remove(); renumber(); refreshTrends();
+          const commit = () => { document.removeEventListener("visibilitychange", onHide); queueDel(s.id); timers.delete(s.id); };
+          const onHide = () => { if (document.hidden) t.dismiss(); };
+          const t = toast(`Serie ${at + 1} borrada`, {
+            action: "Deshacer", onTimeout: commit,
+            onAction: () => {
+              document.removeEventListener("visibilitychange", onHide);
+              ex.sets.splice(at, 0, s);
+              list.insertBefore(row, next && next.parentNode === list ? next : null);
+              renumber(); refreshTrends();
+            },
+          });
+          document.addEventListener("visibilitychange", onHide);
         },
       }, "✕"));
+    row._trend = showTrend;
     list.append(row);
-    renumber();
+    renumber(); showTrend();
     if (focus) reps.focus();
   };
 
@@ -258,6 +314,22 @@ function exerciseCard(w, ex, timers) {
   card.append(labels, list, ...(fromVideo ? [videoBtn, addBtn] : [addBtn, videoBtn].filter(Boolean)));
   labels.hidden = !ex.sets.length;
   return card;
+}
+
+/** Settings of an exercise you rarely change: how it's measured, its history. */
+function exerciseMenu(w, ex) {
+  const kind = ex.kind === "time" ? "time" : "reps";
+  sheet((close) => [
+    h("h2", {}, ex.name),
+    h("div", { class: "field" }, "Se mide en",
+      h("div", { class: "seg kind-seg", role: "group", "aria-label": `${ex.name}: se mide en` },
+        [["reps", "Repeticiones"], ["time", "Tiempo"]].map(([k, label]) => h("button", {
+          class: k === kind ? "on" : "", "aria-pressed": String(k === kind),
+          onclick: async () => { await close(); if (k !== kind) changeKind(w, ex, k); },
+        }, label))),
+      h("span", { class: "muted small" }, "Cambia el ejercicio en la rutina y en todos los entrenos.")),
+    h("button", { class: "block", onclick: () => close(`#/ejercicio/${ex.id}`) }, "Ver su historial"),
+  ], { label: `Opciones de ${ex.name}` });
 }
 
 // Reps <-> time. The type belongs to the exercise, so this changes it in the routine

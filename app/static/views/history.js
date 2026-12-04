@@ -6,11 +6,7 @@ export async function renderHistory() {
   const out = [h("h1", {}, "Historial")];
 
   const exs = routine.exercises;
-  if (exs.length) {
-    out.push(h("section", { class: "card" },
-      h("h3", {}, "Por ejercicio"),
-      h("div", { class: "chips" }, exs.map((e) => h("a", { class: "chip", href: `#/ejercicio/${e.id}` }, e.name)))));
-  }
+  if (exs.length) out.push(h("section", { class: "card" }, h("h3", {}, "Por ejercicio"), exerciseSearch(exs)));
 
   if (!workouts.length) {
     out.push(h("p", { class: "empty" }, "Aún no hay entrenos."));
@@ -41,6 +37,23 @@ export async function renderHistory() {
         h("span", { class: "muted small", style: "white-space:nowrap" }, fmtDate(w.date, { weekday: "short", day: "numeric" })))))));
   }
   return out;
+}
+
+/** Type to find an exercise; "Ver todos" lists them all. No wall of buttons up front. */
+function exerciseSearch(exs) {
+  const norm = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const results = h("div", { class: "ex-results" });
+  const link = (e) => h("a", { href: `#/ejercicio/${e.id}` }, h("span", {}, e.name), h("span", { class: "muted", "aria-hidden": "true" }, "›"));
+  const input = h("input", { type: "search", placeholder: "Buscar ejercicio…", "aria-label": "Buscar ejercicio", enterkeyhint: "search",
+    oninput: () => {
+      const q = norm(input.value.trim());
+      results.replaceChildren(...(q ? exs.filter((e) => norm(e.name).includes(q)).slice(0, 8).map(link) : []));
+      if (q && !results.children.length) results.append(h("p", { class: "muted small", style: "margin:0" }, "Ningún ejercicio con ese nombre."));
+      all.hidden = !!q;
+    } });
+  const all = h("details", { class: "viz-table" }, h("summary", {}, `Ver todos (${exs.length})`),
+    h("div", { class: "ex-results" }, [...exs].sort((a, b) => a.name.localeCompare(b.name, "es")).map(link)));
+  return h("div", { class: "ex-search" }, input, results, all);
 }
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
