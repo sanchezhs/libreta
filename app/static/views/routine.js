@@ -1,4 +1,5 @@
 import { api, confirmDialog, fmtDur, h, parseTargets, toast } from "../lib.js";
+import { getTheme, setTheme } from "../theme.js";
 import * as nav from "../nav.js";
 
 const WEEKDAYS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
@@ -225,8 +226,21 @@ export async function renderSettings() {
     });
     return h("label", { class: "field" }, label, el, hint ? h("span", { class: "muted small" }, hint) : null);
   };
+  const themes = [["auto", "Automático"], ["light", "Claro"], ["dark", "Oscuro"]];
+  const themeSeg = h("div", { class: "seg", role: "group", "aria-label": "Tema" }, themes.map(([v, t]) => h("button", {
+    class: getTheme() === v ? "on" : "", "aria-pressed": String(getTheme() === v),
+    onclick: (e) => {
+      setTheme(v);
+      for (const b of themeSeg.children) { const on = b === e.currentTarget; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
+    },
+  }, t)));
   return [
     h("h1", {}, "Ajustes"),
+    h("section", { class: "card" },
+      h("div", {},
+        h("h2", {}, "Tema"),
+        h("p", { class: "muted small", style: "margin:4px 0 0" }, "Automático sigue el modo claro u oscuro del móvil. Se guarda en este dispositivo.")),
+      themeSeg),
     h("section", { class: "card" },
       h("div", {},
         h("h2", {}, "Descargas"),

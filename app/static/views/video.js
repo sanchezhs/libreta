@@ -23,6 +23,23 @@ async function linkExercise(w, ex, skill, variant) {
   if (dex) { Object.assign(dex, { skill, skill_variant: variant, kind: "time" }); putDraft(draft); }
 }
 
+/**
+ * Keep the screen on while analysing: if it turns off, the browser pauses the page and
+ * the analysis stops. The lock is dropped when the app goes to the background, so it
+ * is asked for again on coming back. Returns { release }.
+ */
+function keepScreenOn() {
+  let lock = null, done = false;
+  const take = async () => {
+    if (done || document.hidden || !navigator.wakeLock) return;
+    try { lock = await navigator.wakeLock.request("screen"); } catch {}
+  };
+  const onVis = () => { if (!document.hidden) take(); };
+  document.addEventListener("visibilitychange", onVis);
+  take();
+  return { release() { done = true; document.removeEventListener("visibilitychange", onVis); lock?.release().catch(() => {}); } };
+}
+
 export function openVideoAnalysis(w, ex) {
   const body = h("div", { class: "stack", style: "gap:12px" });
   let ctl = null, vid = null;
@@ -45,66 +62,80 @@ export function openVideoAnalysis(w, ex) {
       },
     }, c.label)));
 
-  // ---- step 1: choose the video ----
+  // ---- step 1: choose the videos (one or several: all the clips of the session) ----
   const pick = () => {
     const sk = SKILLS[ex.skill];
-    const input = h("input", { type: "file", accept: "video/*", hidden: true,
-      onchange: () => input.files[0] && analyse(input.files[0]) });
+    const input = h("input", { type: "file", accept: "video/*", multiple: true, hidden: true,
+      onchange: () => input.files.length && analyse([...input.files]) });
     show(
       h("div", { class: "row between" },
         h("span", {}, h("strong", {}, variantName(sk, ex.skill_variant))),
         h("button", { class: "ghost small", onclick: askLink }, "Cambiar")),
       h("p", { class: "muted small", style: "margin:0" }, sk.filming),
-      h("p", { class: "muted small", style: "margin:0" }, "El vídeo se analiza en el móvil y no se sube: solo se guardan los tiempos y los ángulos."),
+      h("p", { class: "muted small", style: "margin:0" }, "Puedes elegir varios vídeos a la vez. Se analizan en el móvil y no se suben: solo se guardan los tiempos, los ángulos y el esqueleto."),
       input,
-      h("button", { class: "primary block", autofocus: true, onclick: () => input.click() }, "Elegir vídeo"));
+      h("button", { class: "primary block", autofocus: true, onclick: () => input.click() }, "Elegir vídeos"));
   };
 
-  // ---- step 2: analyse it ----
-  const analyse = async (file) => {
+  // ---- step 2: analyse them, one after another ----
+  const analyse = async (files) => {
+    files.sort((a, b) => a.lastModified - b.lastModified);   // in the order they were filmed
+    const n = files.length;
     const bar = h("progress", { max: 1, value: 0, class: "vid-progress" });
+    const which = h("strong", {});
     const label = h("div", { class: "muted small" }, "Cargando el modelo (la primera vez tarda un poco)…");
     ctl = new AbortController();
-    show(h("strong", {}, file.name), bar, label,
-      h("p", { class: "muted small", style: "margin:0" }, "Deja la app abierta y la pantalla encendida mientras analiza; arriba ves el tiempo que queda."),
+    show(which, bar, label,
+      h("p", { class: "muted small", style: "margin:0" }, "La pantalla se queda encendida mientras analiza. No cambies de app: se pararía."),
       h("button", { class: "block", onclick: () => close() }, "Cancelar"));
-    let holds;
+    const videos = [];   // [{ file, stem, holds, error }]
+    const awake = keepScreenOn();
+    const t0 = Date.now();
     try {
       const [{ openVideo }, detector] = await Promise.all([import("/static/lab/video.js"), SKILLS[ex.skill].detector()]);
-      vid = await openVideo(file);
-      const t0 = Date.now();
-      const frames = await vid.poses({
-        signal: ctl.signal,
-        onProgress: (p) => {
-          bar.value = p;
-          const left = p > 0.05 ? Math.round(((Date.now() - t0) / p) * (1 - p) / 1000) : null;
-          label.textContent = `Analizando… ${Math.round(p * 100)} %${left != null ? ` · quedan ~${left < 60 ? `${left} s` : `${Math.round(left / 60)} min`}` : ""}`;
-        },
-      });
-      holds = detector.detectHolds(frames);
-      // the skeleton of each hold, to review it later (Progreso → the hold)
-      for (const hd of holds) hd.pose = makeTrack(frames, hd.start, hd.end, { side: hd.side, duration: vid.duration });
-      label.textContent = "Preparando las imágenes…";
-      for (const hd of holds) hd.thumb = await vid.thumb((hd.start + hd.end) / 2);
+      for (const [i, file] of files.entries()) {
+        which.textContent = n > 1 ? `Vídeo ${i + 1} de ${n} · ${file.name}` : file.name;
+        const v = { file, stem: stemOf(file.name), holds: [], error: null };
+        videos.push(v);
+        try {
+          vid = await openVideo(file);
+          const frames = await vid.poses({
+            signal: ctl.signal,
+            onProgress: (p) => {
+              const all = (i + p) / n;   // assumes similar lengths: good enough for a rough time left
+              bar.value = all;
+              const left = all > 0.05 ? Math.round(((Date.now() - t0) / all) * (1 - all) / 1000) : null;
+              label.textContent = `Analizando… ${Math.round(all * 100)} %${left != null ? ` · quedan ~${left < 60 ? `${left} s` : `${Math.round(left / 60)} min`}` : ""}`;
+            },
+          });
+          v.holds = detector.detectHolds(frames);
+          // the skeleton of each hold, to review it later (Progreso → the hold)
+          for (const hd of v.holds) hd.pose = makeTrack(frames, hd.start, hd.end, { side: hd.side, duration: vid.duration });
+          for (const hd of v.holds) hd.thumb = await vid.thumb((hd.start + hd.end) / 2);
+        } catch (e) {
+          if (e.name === "AbortError") throw e;
+          v.error = e.message;   // one bad video (e.g. HEVC) doesn't stop the others
+        } finally { vid?.close(); vid = null; }
+      }
     } catch (e) {
       if (e.name === "AbortError") return;
-      show(h("p", {}, `No se pudo analizar: ${e.message}`), h("button", { class: "block", onclick: pick }, "Probar otro vídeo"));
+      show(h("p", {}, `No se pudo analizar: ${e.message}`), h("button", { class: "block", onclick: pick }, "Probar otra vez"));
       return;
-    }
-    results(file, holds);
+    } finally { awake.release(); }
+    results(videos);
   };
 
   // ---- step 3: review and save ----
-  const results = (file, holds) => {
+  const results = (videos) => {
     const sk = SKILLS[ex.skill];
-    if (!holds.length) {
-      show(h("p", {}, "No encontré ningún aguante en este vídeo."),
-        h("p", { class: "muted small", style: "margin:0" }, `Cuenta desde ~1,5 s con las piernas juntas arriba. ${sk.filming}`),
-        h("button", { class: "block", onclick: pick }, "Probar otro vídeo"));
-      return;
-    }
-    const rows = holds.map((hd) => {
-      hd.keep = true; hd.variant = ex.skill_variant;
+    const holds = videos.flatMap((v) => v.holds.map((hd) => Object.assign(hd, { stem: v.stem, keep: true, variant: ex.skill_variant })));
+    const saveBtn = h("button", { class: "primary", onclick: () => save(holds, saveBtn) });
+    const update = () => {
+      const k = holds.filter((hd) => hd.keep).length;
+      saveBtn.textContent = k ? `Guardar ${k === 1 ? "1 serie" : `${k} series`}` : "Nada que guardar";
+      saveBtn.disabled = !k;
+    };
+    const row = (hd) => {
       const box = h("input", { type: "checkbox", checked: true, "aria-label": `Guardar el aguante de ${fmt.sec(hd.seconds)}`,
         onchange: () => { hd.keep = box.checked; update(); } });
       const sel = h("select", { "aria-label": "Tipo", onchange: () => { hd.variant = sel.value; } },
@@ -116,29 +147,41 @@ export function openVideoAnalysis(w, ex) {
           h("strong", { class: "num" }, fmt.sec(hd.seconds)),
           h("span", { class: "muted small" }, `en el vídeo ${clock(hd.start)}–${clock(hd.end)}`),
           sel));
-    });
-    const saveBtn = h("button", { class: "primary", onclick: () => save(file, holds, saveBtn) });
-    const update = () => {
-      const n = holds.filter((hd) => hd.keep).length;
-      saveBtn.textContent = n ? `Guardar ${n === 1 ? "1 serie" : `${n} series`}` : "Nada que guardar";
-      saveBtn.disabled = !n;
     };
+    const many = videos.length > 1;
+    const sections = videos.flatMap((v) => [
+      many || v.error || !v.holds.length ? h("div", { class: "vid-file" },
+        h("strong", {}, v.file.name),
+        h("span", { class: "muted small" }, v.error ? "No se pudo analizar"
+          : v.holds.length ? (v.holds.length === 1 ? "1 aguante" : `${v.holds.length} aguantes`) : "Ningún aguante")) : null,
+      v.error ? h("p", { class: "muted small", style: "margin:0" }, v.error.charAt(0).toUpperCase() + v.error.slice(1)) : null,
+      ...v.holds.map(row),
+    ]);
+    if (!holds.length) {
+      show(...sections,
+        h("p", { class: "muted small", style: "margin:0" }, `Un aguante cuenta desde ~1,5 s con las piernas juntas arriba. ${sk.filming}`),
+        h("button", { class: "block", onclick: pick }, "Probar con otros vídeos"));
+      return;
+    }
     update();
-    show(h("p", { style: "margin:0" }, `${holds.length === 1 ? "1 aguante" : `${holds.length} aguantes`} en el vídeo.`),
+    show(h("p", { style: "margin:0" }, `${holds.length === 1 ? "1 aguante" : `${holds.length} aguantes`}${many ? ` en ${videos.length} vídeos` : " en el vídeo"}.`),
       h("p", { class: "muted small", style: "margin:0" }, "Desmarca los que no quieras guardar (por ejemplo, un intento que no cuenta)."),
-      ...rows,
+      ...sections,
       h("div", { class: "dlg-actions" }, h("button", { onclick: () => close() }, "Cancelar"), saveBtn));
   };
 
-  const save = async (file, holds, btn) => {
+  const save = async (holds, btn) => {
     const keep = holds.filter((hd) => hd.keep);
-    const stem = stemOf(file.name);
+    const holdId = (hd) => `${hd.stem}#${hd.start.toFixed(1)}`;
     btn.disabled = true;
     try {
-      await api("/api/holds", { method: "POST", body: { holds: keep.map((hd) => ({
-        id: `${stem}#${hd.start.toFixed(1)}`, date: w.date, skill: ex.skill, variant: hd.variant,
-        seconds: hd.seconds, video: stem, start_s: hd.start, end_s: hd.end, metrics: hd.metrics, pose: hd.pose,
-      })) } });
+      // in batches: each hold carries its skeleton (~45 KB)
+      for (let i = 0; i < keep.length; i += 10) {
+        await api("/api/holds", { method: "POST", body: { holds: keep.slice(i, i + 10).map((hd) => ({
+          id: holdId(hd), date: w.date, skill: ex.skill, variant: hd.variant,
+          seconds: hd.seconds, video: hd.stem, start_s: hd.start, end_s: hd.end, metrics: hd.metrics, pose: hd.pose,
+        })) } });
+      }
     } catch (e) {
       btn.disabled = false;
       toast(e instanceof OfflineError ? "Sin conexión: guardar el análisis necesita internet." : e.message);
@@ -150,13 +193,13 @@ export function openVideoAnalysis(w, ex) {
     const filled = ex.sets.filter(isFilled);
     let pos = Math.max(-1, ...filled.map((s) => s.position));
     for (const hd of keep) {
-      const id = `v:${w.id.slice(0, 8)}:${stem}#${hd.start.toFixed(1)}`;
+      const id = `v:${w.id.slice(0, 8)}:${holdId(hd)}`;
       const prev = filled.find((s) => s.id === id);
       queuePut(id, { workout_id: w.id, exercise_id: ex.id, position: prev ? prev.position : ++pos,
         reps: null, seconds: Math.round(hd.seconds), weight_kg: prev?.weight_kg ?? null });
     }
     await flush();
-    toast(`${keep.length === 1 ? "1 serie guardada" : `${keep.length} series guardadas`} desde el vídeo`);
+    toast(`${keep.length === 1 ? "1 serie guardada" : `${keep.length} series guardadas`} desde ${new Set(keep.map((hd) => hd.stem)).size > 1 ? "los vídeos" : "el vídeo"}`);
     await close();
     nav.refresh();
   };

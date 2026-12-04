@@ -1,5 +1,6 @@
 import { flush, h, initQueue, toast } from "./lib.js";
 import * as nav from "./nav.js";
+import { applyTheme } from "./theme.js";
 import { renderHome } from "./views/home.js";
 import { renderWorkout } from "./views/workout.js";
 import { renderHistory, renderExercise } from "./views/history.js";
@@ -72,6 +73,7 @@ async function route() {
   nav.restoreScroll(info.kind, before);
 }
 
+applyTheme();   // also sets the browser bar color for a forced theme
 nav.setRenderer(route);
 
 // When the connection comes back, swap saved data for fresh data, unless you are

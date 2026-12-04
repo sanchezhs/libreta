@@ -252,7 +252,7 @@ function exerciseCard(w, ex, timers) {
   const videoBtn = timed ? h("button", {
     class: fromVideo ? "primary block" : "ghost small",
     onclick: async () => (await import("./video.js")).openVideoAnalysis(w, ex),
-  }, fromVideo ? "Analizar vídeo" : "Registrar con vídeo") : null;
+  }, fromVideo ? "Analizar vídeos" : "Registrar con vídeo") : null;
   if (fromVideo) addBtn.className = "ghost block";
 
   card.append(labels, list, ...(fromVideo ? [videoBtn, addBtn] : [addBtn, videoBtn].filter(Boolean)));
