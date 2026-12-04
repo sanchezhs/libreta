@@ -4,6 +4,7 @@ import {
   isFilled, parseDur, parseNum, parseTargets, pendingOps, queueDel, queuePut, sheet, toast, unitOf, uuid,
 } from "../lib.js";
 import { openTimer, runningTimer } from "../timer.js";
+import { SKILLS } from "../skills.js";
 
 export async function renderWorkout(wid) {
   let w = null;
@@ -241,7 +242,16 @@ function exerciseCard(w, ex, timers) {
     },
   }, "+ Serie");
 
-  card.append(labels, list, addBtn);
+  // Static skills (handstand…) are logged from a video of the session by default;
+  // typing or timing a set by hand still works for days without video.
+  const fromVideo = timed && SKILLS[ex.skill]?.detector;
+  const videoBtn = timed ? h("button", {
+    class: fromVideo ? "primary block" : "ghost small",
+    onclick: async () => (await import("./video.js")).openVideoAnalysis(w, ex),
+  }, fromVideo ? "Analizar vídeo" : "Registrar con vídeo") : null;
+  if (fromVideo) addBtn.className = "ghost block";
+
+  card.append(labels, list, ...(fromVideo ? [videoBtn, addBtn] : [addBtn, videoBtn].filter(Boolean)));
   labels.hidden = !ex.sets.length;
   return card;
 }

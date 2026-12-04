@@ -273,3 +273,23 @@ def test_holds_reject_bad_input(client):
     assert client.post("/api/holds", json={"holds": [{**base, "seconds": 0}]}).status_code == 422
     assert client.post("/api/holds", json={"holds": [{**base, "metrics": {"x": "abc"}}]}).status_code == 422
     assert client.get("/api/holds").json() == {"holds": []}
+
+
+def test_exercise_linked_to_skill(client):
+    day = setup_day(client)
+    fondos = client.get("/api/routine").json()["days"][0]["exercises"][0]["id"]
+    assert client.patch(f"/api/exercises/{fondos}", json={"skill": "handstand", "skill_variant": "wall_chest"}).json()["ok"]
+    ex = client.get("/api/routine").json()["days"][0]["exercises"][0]
+    assert (ex["kind"], ex["skill"], ex["skill_variant"]) == ("time", "handstand", "wall_chest")
+    wid = client.post("/api/workouts", json={"date": "2026-11-04", "routine_day_id": day}).json()["id"]
+    wex = client.get(f"/api/workouts/{wid}").json()["exercises"][0]
+    assert (wex["skill"], wex["skill_variant"]) == ("handstand", "wall_chest")
+    # only the variant
+    client.patch(f"/api/exercises/{fondos}", json={"skill_variant": "free"})
+    ex = client.get("/api/routine").json()["days"][0]["exercises"][0]
+    assert (ex["skill"], ex["skill_variant"]) == ("handstand", "free")
+    # back to reps unlinks it
+    client.patch(f"/api/exercises/{fondos}", json={"kind": "reps"})
+    ex = client.get("/api/routine").json()["days"][0]["exercises"][0]
+    assert (ex["kind"], ex["skill"], ex["skill_variant"]) == ("reps", None, None)
+    assert client.patch(f"/api/exercises/{fondos}", json={"skill": "Bad Slug"}).status_code == 422

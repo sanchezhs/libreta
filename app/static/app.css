@@ -352,3 +352,11 @@ button.ghost.set-timer { font-size: 1.05rem; }
 .ex-title a { overflow-wrap: anywhere; }
 .kind-seg { flex: none; padding: 3px; }
 .kind-seg button { min-height: 32px; padding: 0 10px; flex: none; }
+
+/* analyse video */
+.vid-progress { width: 100%; height: 8px; accent-color: var(--accent); }
+.vid-hold { display: grid; grid-template-columns: auto 56px minmax(0, 1fr); gap: 10px; align-items: center;
+  padding: 8px; border: 1px solid var(--border); border-radius: 12px; }
+.vid-hold input[type="checkbox"] { width: 20px; height: 20px; min-height: 20px; margin: 0; }
+.vid-thumb { width: 56px; height: 100px; object-fit: cover; border-radius: 8px; background: var(--surface-2); }
+.vid-hold select { min-height: 36px; }

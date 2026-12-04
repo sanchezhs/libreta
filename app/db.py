@@ -27,7 +27,8 @@ def connect(path: str | None = None) -> sqlite3.Connection:
 # Columns added after the first version. CREATE TABLE IF NOT EXISTS leaves existing
 # tables alone, so older databases get them here.
 COLUMNS = {
-    "exercise": {"kind": "TEXT NOT NULL DEFAULT 'reps' CHECK (kind IN ('reps', 'time'))"},
+    "exercise": {"kind": "TEXT NOT NULL DEFAULT 'reps' CHECK (kind IN ('reps', 'time'))",
+                 "skill": "TEXT", "skill_variant": "TEXT"},
     "set_entry": {"seconds": "INTEGER"},
 }
 

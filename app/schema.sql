@@ -4,7 +4,11 @@ CREATE TABLE IF NOT EXISTS exercise (
     id       INTEGER PRIMARY KEY,
     name     TEXT NOT NULL UNIQUE COLLATE NOCASE,
     archived INTEGER NOT NULL DEFAULT 0,
-    kind     TEXT NOT NULL DEFAULT 'reps' CHECK (kind IN ('reps', 'time'))  -- 'time': static holds
+    kind     TEXT NOT NULL DEFAULT 'reps' CHECK (kind IN ('reps', 'time')),  -- 'time': static holds
+    -- A static skill logged from video (see skill_hold), e.g. handstand / wall_chest.
+    -- Set: the workout offers "analyse video" as the way to log it.
+    skill         TEXT,
+    skill_variant TEXT
 );
 
 -- A day of the routine, e.g. "Torso A" on Wednesday (weekday 0 = Monday).

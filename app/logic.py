@@ -105,7 +105,7 @@ def routine_days(conn: sqlite3.Connection) -> list[dict]:
         "ORDER BY weekday IS NULL, weekday, position, id")]
     for d in days:
         d["exercises"] = [dict(r) for r in conn.execute(
-            "SELECT e.id, e.name, e.kind, rde.target_sets, rde.target_reps "
+            "SELECT e.id, e.name, e.kind, e.skill, e.skill_variant, rde.target_sets, rde.target_reps "
             "FROM routine_day_exercise rde JOIN exercise e ON e.id = rde.exercise_id "
             "WHERE rde.day_id = ? ORDER BY rde.position", (d["id"],))]
     return days

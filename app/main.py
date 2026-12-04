@@ -161,7 +161,7 @@ def progress(request: Request, conn=Depends(get_conn)):
 def get_routine(conn=Depends(get_conn)):
     return {"days": logic.routine_days(conn),
             "exercises": [dict(r) for r in conn.execute(
-                "SELECT id, name, kind FROM exercise WHERE archived = 0 ORDER BY name")]}
+                "SELECT id, name, kind, skill, skill_variant FROM exercise WHERE archived = 0 ORDER BY name")]}
 
 
 def _exercise_id(conn, item: DayExerciseIn) -> int:
@@ -239,15 +239,31 @@ def rename_exercise(exercise_id: int, body: ExerciseRename, conn=Depends(get_con
     return {"ok": True}
 
 
-class ExerciseKind(BaseModel):
-    kind: Literal["reps", "time"]
+Slug = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_]{1,40}$")]
+
+
+class ExercisePatch(BaseModel):
+    kind: Literal["reps", "time"] | None = None
+    skill: Slug | None = None            # null unlinks it from the skill
+    skill_variant: Slug | None = None
 
 
 @app.patch("/api/exercises/{exercise_id}")
-def set_exercise_kind(exercise_id: int, body: ExerciseKind, conn=Depends(get_conn)):
-    """Reps or time. Applies to the exercise everywhere (routine and every workout)."""
+def patch_exercise(exercise_id: int, body: ExercisePatch, conn=Depends(get_conn)):
+    """Reps or time, and the static skill it is (logged from video). Applies to the
+    exercise everywhere (routine and every workout). Only the fields sent change."""
+    changes = {k: getattr(body, k) for k in body.model_fields_set}
+    if changes.get("skill"):
+        changes["kind"] = "time"         # a skill hold is measured in seconds
+    elif "skill" in changes:
+        changes["skill_variant"] = None
+    if changes.get("kind") == "reps":
+        changes.update(skill=None, skill_variant=None)
+    if not changes:
+        raise HTTPException(422, "Nada que cambiar")
     with tx(conn):
-        cur = conn.execute("UPDATE exercise SET kind = ? WHERE id = ?", (body.kind, exercise_id))
+        cur = conn.execute(f"UPDATE exercise SET {', '.join(f'{k} = ?' for k in changes)} WHERE id = ?",
+                           (*changes.values(), exercise_id))
     if not cur.rowcount:
         raise HTTPException(404)
     return {"ok": True}
@@ -333,14 +349,14 @@ def get_workout(wid: str, conn=Depends(get_conn)):
     planned = []
     if w["routine_day_id"] is not None:
         planned = conn.execute(
-            "SELECT e.id, e.name, e.kind, rde.target_sets, rde.target_reps FROM routine_day_exercise rde "
+            "SELECT e.id, e.name, e.kind, e.skill, e.skill_variant, rde.target_sets, rde.target_reps FROM routine_day_exercise rde "
             "JOIN exercise e ON e.id = rde.exercise_id WHERE rde.day_id = ? ORDER BY rde.position",
             (w["routine_day_id"],)).fetchall()
     exercises = [dict(r) for r in planned]
     known = {e["id"] for e in exercises}
     for s in sets:  # exercises added on the fly, or removed from the routine since
         if s["exercise_id"] not in known:
-            row = conn.execute("SELECT id, name, kind FROM exercise WHERE id = ?", (s["exercise_id"],)).fetchone()
+            row = conn.execute("SELECT id, name, kind, skill, skill_variant FROM exercise WHERE id = ?", (s["exercise_id"],)).fetchone()
             exercises.append({**dict(row), "target_sets": None, "target_reps": None})
             known.add(row["id"])
 
@@ -516,9 +532,6 @@ def write_settings(body: SettingsIn, conn=Depends(get_conn)):
 # Holds of static skills measured from video (handstand, front lever...). The server
 # doesn't know the skills: it stores what the analysis sends, validated as slugs and
 # numbers. Names, variants and metric meanings live in the app (static/skills.js).
-
-Slug = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_]{1,40}$")]
-
 
 class SkillHoldIn(BaseModel):
     id: str = Field(min_length=1, max_length=120)

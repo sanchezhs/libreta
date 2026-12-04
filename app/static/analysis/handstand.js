@@ -1,0 +1,84 @@
+// Handstand detector: finds the holds in a video's pose frames and measures them.
+//
+// Calibrated on 101 videos (May-Dec 2026), filmed side-on with the phone on the floor.
+// A hold is the time with the legs together above the hips and the body straight;
+// the kick-up and the way down don't count. Frames are expected at ~10 per second.
+import { L, angle, dist, median, mid, nearSide, pt, runs } from "./pose.js";
+
+const FPS = 10;
+const MIN_SEGMENT_S = 1.5;   // upside down for less than this: an attempt, not a hold
+const MIN_HOLD_FRAMES = 15;  // ~1.5 s with the legs together
+const SEGMENT_GAP = Math.round(0.6 * FPS);
+const HOLD_GAP = 3;
+
+/** Upside down: hips clearly above the shoulders, ankles (if seen) above the hips. */
+function inverted(f) {
+  const sh = mid(f, L.shoulder), hp = mid(f, L.hip), an = mid(f, L.ankle);
+  if (Math.min(sh[2], hp[2]) < 0.5) return false;
+  return hp[1] < sh[1] - 0.06 && (an[2] < 0.2 || an[1] < hp[1]);
+}
+
+/** In the hold: legs together, ankles above the hips, body roughly straight. */
+function holding(f) {
+  const sh = mid(f, L.shoulder), hp = mid(f, L.hip), an = mid(f, L.ankle);
+  const sep = dist(pt(f, 27), pt(f, 28)) / dist(sh, hp);
+  return sep < 0.6 && an[1] < hp[1] && angle(sh, hp, an) > 140;
+}
+
+/**
+ * Which way the back faces in the image: +1 right, -1 left. In a handstand the fingers
+ * point to the back side, so this is where the index fingers point from the wrists.
+ */
+function backSide(frames) {
+  const d = frames.filter((f) => f.pts)
+    .map((f) => (f.pts[19][0] + f.pts[20][0] - f.pts[15][0] - f.pts[16][0]) / 2);
+  return d.length && d.filter((x) => x > 0).length / d.length > 0.5 ? 1 : -1;
+}
+
+const round = (v, n = 1) => (v == null ? null : Math.round(v * 10 ** n) / 10 ** n);
+
+/**
+ * frames: [{ t, w, h, pts }] for the whole video, in time order.
+ * Returns the holds: [{ start, end, seconds, metrics: { body_deg, shoulder_deg, tilt_deg, jitter } }]
+ * where tilt_deg is + with the legs toward the back, − toward the chest.
+ */
+export function detectHolds(frames) {
+  const segments = runs(frames, inverted, SEGMENT_GAP)
+    .filter(([a, b]) => frames[b].t - frames[a].t >= MIN_SEGMENT_S);
+  if (!segments.length) return [];
+
+  // The direction is read once per video, on its longest time upside down.
+  const longest = segments.reduce((x, y) => (frames[y[1]].t - frames[y[0]].t > frames[x[1]].t - frames[x[0]].t ? y : x));
+  const side = backSide(frames.slice(longest[0], longest[1] + 1));
+
+  const holds = [];
+  for (const [a, b] of segments) {
+    const seg = frames.slice(a, b + 1);
+    // the longest stretch with the legs together inside this time upside down
+    let best = null;
+    for (const [i, j] of runs(seg, holding, HOLD_GAP)) {
+      const kept = seg.slice(i, j + 1).filter((f) => f.pts && holding(f));
+      if (!best || kept.length > best.length) best = kept;
+    }
+    if (!best || best.length < MIN_HOLD_FRAMES) continue;
+
+    const body = [], shoulder = [], tilt = [];
+    for (const f of best) {
+      const s = nearSide(f);
+      const S = pt(f, s.shoulder), E = pt(f, s.elbow), H = pt(f, s.hip), A = pt(f, s.ankle);
+      body.push(angle(S, H, A));
+      shoulder.push(angle(E, S, H));
+      tilt.push((Math.atan2(A[0] - S[0], S[1] - A[1]) * 180) / Math.PI);
+    }
+    const jitter = tilt.slice(1).reduce((acc, v, i) => acc + Math.abs(v - tilt[i]), 0) / (tilt.length - 1);
+    const start = best[0].t, end = best.at(-1).t;
+    holds.push({
+      start: round(start), end: round(end), seconds: round(end - start),
+      metrics: {
+        body_deg: round(median(body)), shoulder_deg: round(median(shoulder)),
+        tilt_deg: round(median(tilt) * side), jitter: round(jitter, 2),
+      },
+    });
+  }
+  return holds;
+}

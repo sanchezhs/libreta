@@ -15,6 +15,8 @@
 //     column: short header for the data table (omit to leave it out of the table),
 //   }],
 //   tiles: { steadiness: metric key compared "last 4 weeks vs the 4 before" } (optional)
+//   detector: () => import(module with detectHolds(frames)), to log it from video (optional)
+//   filming: how to film it so the detector works
 // }
 
 const sec = (v) => `${(Math.round(v * 10) / 10).toLocaleString("es-ES")} s`;
@@ -52,8 +54,14 @@ export const SKILLS = {
       },
     ],
     tiles: { steadiness: "jitter" },
+    detector: () => import("./analysis/handstand.js"),
+    filming: "Móvil en el suelo, de lado respecto a ti, a 2-3 m, con todo el cuerpo a la vista (de las manos a los pies). Puedes grabar todos los intentos en un solo vídeo.",
   },
 };
+
+/** "Pino libre", "Pino cara a la pared"…: how a skill + variant reads as an exercise. */
+export const variantName = (skill, variant) =>
+  `${skill.name} ${(skill.variants[variant]?.label || variant).toLowerCase()}`;
 
 /** A skill the app doesn't know yet still gets a card with its hold times. */
 export function skillOf(slug, holds) {
