@@ -245,3 +245,31 @@ def test_lab_not_in_app_shell(client):
     from app import main
     _, urls = main._shell()
     assert "/static/app.js" in urls and not any("/lab/" in u for u in urls)
+
+
+
+def test_holds_import_is_idempotent(client):
+    hold = {"id": "20261128_092432#115.8", "date": "2026-11-28", "skill": "handstand", "variant": "free",
+            "seconds": 8.5, "video": "20261128_092432", "start_s": 115.8, "end_s": 124.3,
+            "metrics": {"shoulder_deg": 166.3, "tilt_deg": -2.2, "jitter": 0.47}}
+    wall = {"id": "20261114_093430#5.4", "date": "2026-11-14", "skill": "handstand", "variant": "wall_chest",
+            "seconds": 46.5}
+    lever = {"id": "fl#1", "date": "2026-12-01", "skill": "front_lever", "variant": "tuck", "seconds": 6,
+             "metrics": {"hip_deg": 95}}
+    assert client.post("/api/holds", json={"holds": [hold, wall, lever]}).json() == {"ok": True, "saved": 3}
+    # importing again (with a corrected value) updates instead of duplicating
+    client.post("/api/holds", json={"holds": [{**hold, "seconds": 8.4}]})
+    holds = client.get("/api/holds?skill=handstand").json()["holds"]
+    assert [(h["id"], h["seconds"]) for h in holds] == [("20261114_093430#5.4", 46.5), ("20261128_092432#115.8", 8.4)]
+    assert holds[1]["metrics"] == {"shoulder_deg": 166.3, "tilt_deg": -2.2, "jitter": 0.47}
+    assert holds[0]["metrics"] == {}
+    assert [h["skill"] for h in client.get("/api/holds").json()["holds"]] == ["handstand", "handstand", "front_lever"]
+
+
+def test_holds_reject_bad_input(client):
+    base = {"id": "x", "date": "2026-11-28", "skill": "handstand", "variant": "free", "seconds": 3}
+    assert client.post("/api/holds", json={"holds": [{**base, "skill": "Hand Stand"}]}).status_code == 422
+    assert client.post("/api/holds", json={"holds": [{**base, "date": "2026-13-40"}]}).status_code == 422
+    assert client.post("/api/holds", json={"holds": [{**base, "seconds": 0}]}).status_code == 422
+    assert client.post("/api/holds", json={"holds": [{**base, "metrics": {"x": "abc"}}]}).status_code == 422
+    assert client.get("/api/holds").json() == {"holds": []}

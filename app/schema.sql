@@ -68,3 +68,22 @@ CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+
+-- Static skill holds measured from video (pose landmarks): handstand, front lever...
+-- One row per hold. id is stable per video and start second, so importing the same
+-- analysis twice updates rows instead of duplicating them.
+-- skill/variant are slugs defined by the analysis and the app's skill registry
+-- (e.g. handstand/free, handstand/wall_chest, front_lever/tuck). Each skill measures
+-- different things, so its angles live in metrics as JSON (e.g. {"shoulder_deg": 162}).
+CREATE TABLE IF NOT EXISTS skill_hold (
+    id       TEXT PRIMARY KEY,
+    date     TEXT NOT NULL,                -- YYYY-MM-DD
+    skill    TEXT NOT NULL,
+    variant  TEXT NOT NULL,
+    seconds  REAL NOT NULL,                -- time in the position (entry and exit excluded)
+    video    TEXT,
+    start_s  REAL,                         -- where the hold is in the video
+    end_s    REAL,
+    metrics  TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS skill_hold_date ON skill_hold(skill, date);

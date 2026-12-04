@@ -8,9 +8,9 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from . import logic
 from .db import connect, db_path, tx
@@ -510,6 +510,63 @@ def write_settings(body: SettingsIn, conn=Depends(get_conn)):
     with tx(conn):
         logic.put_settings(conn, body.model_dump(exclude_none=True))
     return {"ok": True}
+
+
+# ---------- skill holds ----------
+# Holds of static skills measured from video (handstand, front lever...). The server
+# doesn't know the skills: it stores what the analysis sends, validated as slugs and
+# numbers. Names, variants and metric meanings live in the app (static/skills.js).
+
+Slug = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_]{1,40}$")]
+
+
+class SkillHoldIn(BaseModel):
+    id: str = Field(min_length=1, max_length=120)
+    date: str
+    skill: Slug
+    variant: Slug
+    seconds: float = Field(gt=0, lt=3600)
+    video: str | None = Field(default=None, max_length=120)
+    start_s: float | None = None
+    end_s: float | None = None
+    metrics: dict[Slug, float | None] = Field(default_factory=dict, max_length=40)
+
+
+class SkillHoldsIn(BaseModel):
+    holds: list[SkillHoldIn] = Field(max_length=5000)
+
+
+HOLD_COLS = ("id", "date", "skill", "variant", "seconds", "video", "start_s", "end_s", "metrics")
+
+
+@app.get("/api/holds")
+def list_holds(skill: str | None = None, conn=Depends(get_conn)):
+    sql = f"SELECT {', '.join(HOLD_COLS)} FROM skill_hold"
+    args = ()
+    if skill:
+        sql += " WHERE skill = ?"
+        args = (skill,)
+    rows = conn.execute(sql + " ORDER BY date, video, start_s", args).fetchall()
+    return {"holds": [{**dict(r), "metrics": json.loads(r["metrics"])} for r in rows]}
+
+
+@app.post("/api/holds")
+def save_holds(body: SkillHoldsIn, conn=Depends(get_conn)):
+    """Insert or update holds by id (re-importing the same analysis is harmless)."""
+    rows = []
+    for hd in body.holds:
+        try:
+            day = logic.parse_date(hd.date).isoformat()
+        except ValueError:
+            raise HTTPException(422, f"Fecha no válida en {hd.id}: {hd.date}")
+        rows.append((hd.id, day, hd.skill, hd.variant, hd.seconds, hd.video, hd.start_s, hd.end_s,
+                     json.dumps(hd.metrics)))
+    with tx(conn):
+        conn.executemany(
+            f"INSERT INTO skill_hold({', '.join(HOLD_COLS)}) VALUES ({', '.join('?' * len(HOLD_COLS))}) "
+            f"ON CONFLICT(id) DO UPDATE SET {', '.join(f'{c} = excluded.{c}' for c in HOLD_COLS[1:])}",
+            rows)
+    return {"ok": True, "saved": len(rows)}
 
 
 # ---------- posture lab ----------

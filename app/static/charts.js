@@ -73,7 +73,7 @@ function tooltipBox(wrap) {
 
 /**
  * series: [{ name, color, points: [{ t, v, hollow?, note? }] }]
- * opts: { yFormat, valueFormat, height, endLabels }
+ * opts: { yFormat, valueFormat, height, endLabels, baseline, gap (ms), label }
  */
 export function lineChart(series, opts = {}) {
   const fmtY = opts.yFormat || ((v) => String(Math.round(v)));
@@ -103,13 +103,15 @@ export function lineChart(series, opts = {}) {
   }
   s.append(g);
 
-  // lines connect only solid (non-hollow) points; hollow ones float as context
+  // lines connect only solid (non-hollow) points; hollow ones float as context.
+  // With opts.gap (ms), points further apart than that are not joined: no line
+  // is drawn across weeks or months without data.
   for (const se of series) {
     const solid = se.points.filter((p) => !p.hollow);
     if (solid.length > 1) {
       s.append(svg("path", {
         class: "viz-line", stroke: se.color,
-        d: solid.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(""),
+        d: solid.map((p, i) => `${i && !(opts.gap && p.t - solid[i - 1].t > opts.gap) ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(""),
       }));
     }
   }

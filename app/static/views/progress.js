@@ -1,5 +1,7 @@
 import { api, fmtDate, fmtDur, fmtKg, fmtSet, h, todayISO, unitOf } from "../lib.js";
 import { columnChart, dataTable, lineChart, toT } from "../charts.js";
+import { drawSkill } from "./holds.js";
+import { SKILLS, skillOf } from "../skills.js";
 
 const RANGES = [["1m", "1 mes", 31], ["3m", "3 meses", 92], ["6m", "6 meses", 183], ["1a", "1 año", 366], ["todo", "Todo", null]];
 const SERIES = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)"];
@@ -31,7 +33,11 @@ const fmtNum = (v, unit) => {
 };
 
 export async function renderProgress(focusId) {
-  const data = await api("/api/progress", { today: true });
+  // Skill holds are optional: if they fail to load, the rest of the screen still works.
+  const [data, holds] = await Promise.all([
+    api("/api/progress", { today: true }),
+    api("/api/holds").then((r) => r.holds).catch(() => []),
+  ]);
   const root = h("div", { class: "stack", style: "gap:16px" });
   const withData = data.exercises.filter((e) => e.sessions.length);
   if (focusId != null) store.set("ex", focusId);
@@ -57,6 +63,12 @@ export async function renderProgress(focusId) {
   const exCard = h("section", { class: "card" });
   const cmpCard = h("section", { class: "card" });
   const weekCard = h("section", { class: "card" });
+  // One card per static skill with holds (handstand, front lever...), registry order first.
+  const bySkill = new Map();
+  for (const hd of holds) { if (!bySkill.has(hd.skill)) bySkill.set(hd.skill, []); bySkill.get(hd.skill).push(hd); }
+  const skillCards = [...bySkill.keys()]
+    .sort((a, b) => (a in SKILLS ? Object.keys(SKILLS).indexOf(a) : 99) - (b in SKILLS ? Object.keys(SKILLS).indexOf(b) : 99))
+    .map((slug) => ({ slug, skill: skillOf(slug, bySkill.get(slug)), holds: bySkill.get(slug), card: h("section", { class: "card" }) }));
 
   const draw = () => {
     rangeRow.replaceChildren(...RANGES.map(([k, label]) => h("button", {
@@ -64,18 +76,23 @@ export async function renderProgress(focusId) {
       onclick: () => { state.range = k; store.set("range", k); draw(); },
     }, label)));
     const from = fromISO();
-    drawExercise(exCard, data, state, from);
-    drawCompare(cmpCard, data, state, from);
-    drawWeeks(weekCard, data, from);
+    if (withData.length) {
+      drawExercise(exCard, data, state, from);
+      drawCompare(cmpCard, data, state, from);
+      drawWeeks(weekCard, data, from);
+    }
+    for (const c of skillCards) drawSkill(c.card, c.slug, c.skill, c.holds, from, store);
   };
 
   root.append(h("h1", {}, "Progreso"), rangeRow);
   if (!withData.length) {
     root.append(h("p", { class: "empty" }, "Cuando apuntes tus primeros entrenos verás aquí tus gráficas."));
-    return root;
+  } else {
+    root.append(exCard, cmpCard, weekCard);
   }
-  root.append(exCard, cmpCard, weekCard);
-  draw();
+  root.append(...skillCards.map((c) => c.card));
+  if (withData.length || holds.length) draw();
+  else rangeRow.remove();
   return root;
 }
 
