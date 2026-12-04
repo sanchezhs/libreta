@@ -328,3 +328,41 @@ def test_static_files_are_revalidated(client):
     assert client.get("/static/app.js").headers["cache-control"] == "no-cache"
     sw = client.get("/sw.js").text
     assert 'cache: "reload"' in sw
+
+
+def test_holds_go_with_their_video_sets(client):
+    setup_day(client)
+    ex = client.get("/api/routine").json()["days"][0]["exercises"][0]["id"]
+    pose = {"fps": 10, "t0": 0, "w": 1080, "h": 1920, "side": 1, "joints": [11], "f": [[0.1, 0.2, 0.9]]}
+
+    def hold(hid):
+        return {"id": hid, "date": "2026-12-04", "skill": "handstand", "variant": "free", "seconds": 4.2,
+                "video": hid.split("#")[0], "start_s": 1, "end_s": 5.2, "pose": pose}
+
+    def video_set(wid, hid, pos=0):
+        sid = f"v:{wid[:8]}:{hid}"
+        return sid, {"op": "put", "id": sid, "ts": 1, "data": {"workout_id": wid, "exercise_id": ex,
+                                                              "position": pos, "seconds": 4}}
+
+    ids = lambda: sorted(h["id"] for h in client.get("/api/holds").json()["holds"])
+    client.post("/api/holds", json={"holds": [hold("a#1.0"), hold("b#2.0"), hold("old#3.0")]})
+    sync = lambda *ops: set(client.post("/api/sync", json={"ops": list(ops)}).json()["results"].values())
+    # (opening a workout closes earlier open ones and drops them if empty: fill each first)
+    w1 = client.post("/api/workouts", json={"date": "2026-12-04"}).json()["id"]
+    sa, opa = video_set(w1, "a#1.0")
+    sb, opb = video_set(w1, "b#2.0", 1)
+    assert sync(opa, opb) == {"ok"}
+    w2 = client.post("/api/workouts", json={"date": "2026-12-05"}).json()["id"]
+    sb2, opb2 = video_set(w2, "b#2.0")          # the same video analysed in two sessions
+    assert sync(opb2) == {"ok"}
+
+    # deleting one set removes its hold (and the pose with it)
+    client.post("/api/sync", json={"ops": [{"op": "del", "id": sa, "ts": 2}]})
+    assert ids() == ["b#2.0", "old#3.0"]
+    assert client.get("/api/holds/a%231.0").status_code == 404
+    # deleting a workout: b still has a set in w2, so it stays
+    client.delete(f"/api/workouts/{w1}")
+    assert ids() == ["b#2.0", "old#3.0"]
+    # ...until its last set goes; holds imported without sets are never touched
+    client.delete(f"/api/workouts/{w2}")
+    assert ids() == ["old#3.0"]

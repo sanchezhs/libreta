@@ -95,3 +95,17 @@ CREATE INDEX IF NOT EXISTS skill_hold_date ON skill_hold(skill, date);
 -- to review it later over the video or on its own. Kept apart: lists of holds don't need it.
 CREATE TABLE IF NOT EXISTS skill_hold_pose (hold_id TEXT PRIMARY KEY REFERENCES skill_hold(id) ON DELETE CASCADE,
   data TEXT NOT NULL);
+
+-- A set logged from a video has the id "v:<workout prefix>:<hold id>". When the last
+-- such set of a hold goes (the set deleted, or its whole workout), the hold goes too
+-- (and its pose, by cascade): it must not stay in the charts without its session.
+-- Holds imported without sets are never touched.
+CREATE TRIGGER IF NOT EXISTS video_set_deleted AFTER DELETE ON set_entry
+WHEN OLD.id LIKE 'v:%'
+BEGIN
+  DELETE FROM skill_hold
+  WHERE id = substr(substr(OLD.id, 3), instr(substr(OLD.id, 3), ':') + 1)
+    AND NOT EXISTS (
+      SELECT 1 FROM set_entry s WHERE s.id LIKE 'v:%'
+        AND substr(substr(s.id, 3), instr(substr(s.id, 3), ':') + 1) = skill_hold.id);
+END;
