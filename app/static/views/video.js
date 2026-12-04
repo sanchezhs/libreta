@@ -5,6 +5,7 @@
 import * as nav from "../nav.js";
 import { api, flush, getDraft, h, isFilled, OfflineError, putDraft, queueDel, queuePut, sheet, toast } from "../lib.js";
 import { SKILLS, fmt, variantName } from "../skills.js";
+import { makeTrack } from "../analysis/pose.js";
 
 const stemOf = (name) => name.replace(/\.[^.]+$/, "").replace(/[^\w.-]+/g, "_").slice(0, 80);
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -81,6 +82,8 @@ export function openVideoAnalysis(w, ex) {
         },
       });
       holds = detector.detectHolds(frames);
+      // the skeleton of each hold, to review it later (Progreso → the hold)
+      for (const hd of holds) hd.pose = makeTrack(frames, hd.start, hd.end, { side: hd.side, duration: vid.duration });
       label.textContent = "Preparando las imágenes…";
       for (const hd of holds) hd.thumb = await vid.thumb((hd.start + hd.end) / 2);
     } catch (e) {
@@ -134,7 +137,7 @@ export function openVideoAnalysis(w, ex) {
     try {
       await api("/api/holds", { method: "POST", body: { holds: keep.map((hd) => ({
         id: `${stem}#${hd.start.toFixed(1)}`, date: w.date, skill: ex.skill, variant: hd.variant,
-        seconds: hd.seconds, video: stem, start_s: hd.start, end_s: hd.end, metrics: hd.metrics,
+        seconds: hd.seconds, video: stem, start_s: hd.start, end_s: hd.end, metrics: hd.metrics, pose: hd.pose,
       })) } });
     } catch (e) {
       btn.disabled = false;

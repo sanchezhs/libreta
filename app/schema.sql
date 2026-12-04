@@ -91,3 +91,7 @@ CREATE TABLE IF NOT EXISTS skill_hold (
     metrics  TEXT NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS skill_hold_date ON skill_hold(skill, date);
+-- The pose track of a hold (skeleton points per frame, a little before and after it),
+-- to review it later over the video or on its own. Kept apart: lists of holds don't need it.
+CREATE TABLE IF NOT EXISTS skill_hold_pose (hold_id TEXT PRIMARY KEY REFERENCES skill_hold(id) ON DELETE CASCADE,
+  data TEXT NOT NULL);

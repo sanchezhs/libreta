@@ -17,7 +17,7 @@ try { ({ stack = [], scrolls = {} } = JSON.parse(sessionStorage.getItem(KEY) || 
 const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ stack, scrolls })); } catch {} };
 
 const LABELS = [
-  [/^#\/w\//, "Entreno"], [/^#\/progreso/, "Progreso"], [/^#\/historial/, "Historial"],
+  [/^#\/w\//, "Entreno"], [/^#\/aguante\//, "Aguante"], [/^#\/progreso/, "Progreso"], [/^#\/historial/, "Historial"],
   [/^#\/ejercicio\//, "Ejercicio"], [/^#\/rutina/, "Rutina"], [/^#\/ajustes/, "Ajustes"], [/^#?\/?$/, "Inicio"],
 ];
 export const labelOf = (hash) => (LABELS.find(([re]) => re.test(hash || "#/")) || [null, "Atrás"])[1];

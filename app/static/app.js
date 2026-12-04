@@ -5,6 +5,7 @@ import { renderWorkout } from "./views/workout.js";
 import { renderHistory, renderExercise } from "./views/history.js";
 import { renderRoutine, renderSettings } from "./views/routine.js";
 import { renderProgress } from "./views/progress.js";
+import { renderReview } from "./views/review.js";
 
 // [pattern, active tab, render, parent screen for "back" when there is no history]
 const routes = [
@@ -12,6 +13,7 @@ const routes = [
   [/^#\/w\/([\w-]+)$/, "home", (m) => renderWorkout(m[1]), "#/"],
   [/^#\/progreso\/(\d+)$/, "progreso", (m) => renderProgress(Number(m[1])), "#/progreso"],
   [/^#\/progreso$/, "progreso", () => renderProgress(null), null],
+  [/^#\/aguante\/(.+)$/, "progreso", (m) => renderReview(decodeURIComponent(m[1])), "#/progreso"],
   [/^#\/historial$/, "historial", () => renderHistory(), null],
   [/^#\/ejercicio\/(\d+)$/, "historial", (m) => renderExercise(Number(m[1])), "#/historial"],
   [/^#\/rutina$/, "rutina", () => renderRoutine(), null],

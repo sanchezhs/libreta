@@ -35,6 +35,32 @@ function backSide(frames) {
   return d.length && d.filter((x) => x > 0).length / d.length > 0.5 ? 1 : -1;
 }
 
+/** Angles of one frame, on the side facing the camera. tilt_deg is the raw image sign. */
+function measure(f) {
+  const s = nearSide(f);
+  const S = pt(f, s.shoulder), E = pt(f, s.elbow), H = pt(f, s.hip), A = pt(f, s.ankle);
+  return {
+    body_deg: angle(S, H, A), shoulder_deg: angle(E, S, H),
+    tilt_deg: (Math.atan2(A[0] - S[0], S[1] - A[1]) * 180) / Math.PI,
+    near: s,
+  };
+}
+
+/**
+ * For reviewing a hold frame by frame: the same angles as the hold's metrics (tilt with
+ * the hold's side, + toward the back), and what to draw: the body line shoulder → ankle,
+ * measured against the vertical, and the shoulder angle at the shoulder.
+ */
+export function frameMetrics(f, side) {
+  if (!f.pts) return null;
+  const m = measure(f);
+  return {
+    values: { tilt_deg: m.tilt_deg * side, shoulder_deg: m.shoulder_deg, body_deg: m.body_deg },
+    line: [m.near.shoulder, m.near.ankle], vertical: m.near.shoulder,
+    labels: { tilt_deg: m.near.ankle, shoulder_deg: m.near.shoulder },
+  };
+}
+
 const round = (v, n = 1) => (v == null ? null : Math.round(v * 10 ** n) / 10 ** n);
 
 /**
@@ -64,16 +90,13 @@ export function detectHolds(frames) {
 
     const body = [], shoulder = [], tilt = [];
     for (const f of best) {
-      const s = nearSide(f);
-      const S = pt(f, s.shoulder), E = pt(f, s.elbow), H = pt(f, s.hip), A = pt(f, s.ankle);
-      body.push(angle(S, H, A));
-      shoulder.push(angle(E, S, H));
-      tilt.push((Math.atan2(A[0] - S[0], S[1] - A[1]) * 180) / Math.PI);
+      const m = measure(f);
+      body.push(m.body_deg); shoulder.push(m.shoulder_deg); tilt.push(m.tilt_deg);
     }
     const jitter = tilt.slice(1).reduce((acc, v, i) => acc + Math.abs(v - tilt[i]), 0) / (tilt.length - 1);
     const start = best[0].t, end = best.at(-1).t;
     holds.push({
-      start: round(start), end: round(end), seconds: round(end - start),
+      start: round(start), end: round(end), seconds: round(end - start), side,
       metrics: {
         body_deg: round(median(body)), shoulder_deg: round(median(shoulder)),
         tilt_deg: round(median(tilt) * side), jitter: round(jitter, 2),

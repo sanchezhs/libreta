@@ -203,7 +203,11 @@ function exerciseCard(w, ex, timers) {
     const row = h("div", { class: "set" },
       h("span", { class: "n" }),
       reps, h("span", { class: "x" }, "×"), kg,
-      timed ? h("button", { class: "icon ghost set-timer", "aria-label": "Cronometrar esta serie", onclick: () => timeIt() }, "▶") : null,
+      // sets logged from a video open their hold (skeleton / video); the rest, the stopwatch
+      s.id.startsWith("v:")
+        ? h("a", { class: "set-review", href: `#/aguante/${encodeURIComponent(s.id.split(":").slice(2).join(":"))}`,
+          "aria-label": "Revisar este aguante" }, "Ver")
+        : timed ? h("button", { class: "icon ghost set-timer", "aria-label": "Cronometrar esta serie", onclick: () => timeIt() }, "▶") : null,
       h("button", {
         class: "icon ghost set-del", "aria-label": "Borrar serie",
         onclick: () => {

@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from . import logic
 from .db import connect, db_path, tx
@@ -533,6 +533,27 @@ def write_settings(body: SettingsIn, conn=Depends(get_conn)):
 # doesn't know the skills: it stores what the analysis sends, validated as slugs and
 # numbers. Names, variants and metric meanings live in the app (static/skills.js).
 
+class PoseTrackIn(BaseModel):
+    """Skeleton of one hold: for each frame, [x, y, visibility] of each joint, flattened."""
+    fps: float = Field(gt=0, le=60)
+    t0: float = Field(ge=0)               # time in the video of the first frame (s)
+    w: int = Field(gt=0, le=10000)         # video size, for the aspect ratio
+    h: int = Field(gt=0, le=10000)
+    duration: float | None = Field(default=None, ge=0)   # of the whole video, to recognise it again
+    side: Literal[-1, 1]                   # which way the back faces (skill-specific sign)
+    joints: list[int] = Field(min_length=1, max_length=33)
+    f: list[list[float] | None] = Field(max_length=3000)
+
+    @model_validator(mode="after")
+    def _shape(self):
+        if any(not 0 <= j < 33 for j in self.joints):
+            raise ValueError("joints must be MediaPipe landmark numbers (0-32)")
+        n = 3 * len(self.joints)
+        if any(fr is not None and len(fr) != n for fr in self.f):
+            raise ValueError(f"each frame needs {n} numbers")
+        return self
+
+
 class SkillHoldIn(BaseModel):
     id: str = Field(min_length=1, max_length=120)
     date: str
@@ -543,6 +564,7 @@ class SkillHoldIn(BaseModel):
     start_s: float | None = None
     end_s: float | None = None
     metrics: dict[Slug, float | None] = Field(default_factory=dict, max_length=40)
+    pose: PoseTrackIn | None = None        # omitted: an existing pose is kept
 
 
 class SkillHoldsIn(BaseModel):
@@ -552,15 +574,32 @@ class SkillHoldsIn(BaseModel):
 HOLD_COLS = ("id", "date", "skill", "variant", "seconds", "video", "start_s", "end_s", "metrics")
 
 
+def _hold(r):
+    return {**dict(r), "metrics": json.loads(r["metrics"])}
+
+
 @app.get("/api/holds")
-def list_holds(skill: str | None = None, conn=Depends(get_conn)):
-    sql = f"SELECT {', '.join(HOLD_COLS)} FROM skill_hold"
-    args = ()
-    if skill:
-        sql += " WHERE skill = ?"
-        args = (skill,)
-    rows = conn.execute(sql + " ORDER BY date, video, start_s", args).fetchall()
-    return {"holds": [{**dict(r), "metrics": json.loads(r["metrics"])} for r in rows]}
+def list_holds(skill: str | None = None, video: str | None = None, conn=Depends(get_conn)):
+    where, args = [], []
+    for col, val in (("skill", skill), ("video", video)):
+        if val:
+            where.append(f"h.{col} = ?")
+            args.append(val)
+    sql = (f"SELECT {', '.join('h.' + c for c in HOLD_COLS)}, p.hold_id IS NOT NULL AS has_pose "
+           "FROM skill_hold h LEFT JOIN skill_hold_pose p ON p.hold_id = h.id")
+    if where:
+        sql += " WHERE " + " AND ".join(where)
+    rows = conn.execute(sql + " ORDER BY h.date, h.video, h.start_s", args).fetchall()
+    return {"holds": [{**_hold(r), "has_pose": bool(r["has_pose"])} for r in rows]}
+
+
+@app.get("/api/holds/{hold_id:path}")
+def get_hold(hold_id: str, conn=Depends(get_conn)):
+    r = conn.execute(f"SELECT {', '.join(HOLD_COLS)} FROM skill_hold WHERE id = ?", (hold_id,)).fetchone()
+    if not r:
+        raise HTTPException(404, "Aguante no encontrado")
+    p = conn.execute("SELECT data FROM skill_hold_pose WHERE hold_id = ?", (hold_id,)).fetchone()
+    return {**_hold(r), "pose": json.loads(p["data"]) if p else None}
 
 
 @app.post("/api/holds")
@@ -579,6 +618,10 @@ def save_holds(body: SkillHoldsIn, conn=Depends(get_conn)):
             f"INSERT INTO skill_hold({', '.join(HOLD_COLS)}) VALUES ({', '.join('?' * len(HOLD_COLS))}) "
             f"ON CONFLICT(id) DO UPDATE SET {', '.join(f'{c} = excluded.{c}' for c in HOLD_COLS[1:])}",
             rows)
+        conn.executemany(
+            "INSERT INTO skill_hold_pose(hold_id, data) VALUES (?, ?) "
+            "ON CONFLICT(hold_id) DO UPDATE SET data = excluded.data",
+            [(hd.id, hd.pose.model_dump_json()) for hd in body.holds if hd.pose])
     return {"ok": True, "saved": len(rows)}
 
 

@@ -92,6 +92,20 @@ function tiles(skill, holds) {
   ];
 }
 
+/** Every hold of the period, newest first: tap one to review it (skeleton / video). */
+function holdList(skill, holds) {
+  if (!holds.length) return null;
+  const label = (hd) => skill.variants[hd.variant]?.label || hd.variant;
+  return h("details", { class: "viz-table" },
+    h("summary", {}, "Revisar aguantes"),
+    h("ul", { class: "hold-list" }, [...holds].reverse().map((hd) => h("li", {},
+      h("a", { href: `#/aguante/${encodeURIComponent(hd.id)}` },
+        h("span", {}, fmtDate(hd.date, { day: "numeric", month: "short" })),
+        h("span", { class: "muted" }, label(hd)),
+        h("strong", { class: "num" }, fmt.sec(hd.seconds)),
+        h("span", { class: "chev", "aria-hidden": "true" }, hd.has_pose ? "▸" : "·"))))));
+}
+
 /**
  * Draw one skill's card into `card`.
  * slug: the skill's id; skill: its registry entry; holds: its rows from /api/holds;
@@ -112,14 +126,16 @@ export function drawSkill(card, slug, skill, holds, from, store) {
 
   const cols = skill.metrics.filter((m) => m.column && m.key !== "seconds");
   const label = (hd) => skill.variants[hd.variant]?.label || hd.variant;
-  card.replaceChildren(
+  card.replaceChildren(...[
     h("h2", {}, skill.name),
     ...(seg ? [seg] : []),
     h("p", { class: "muted small", style: "margin:0" }, M.help),
     ...tiles(skill, inRange),
     inRange.length ? chart(skill, M, inRange) : h("p", { class: "empty" }, "Sin aguantes en este periodo."),
+    skill.review ? holdList(skill, inRange) : null,
     dataTable(["Fecha", "Tipo", "Aguante", ...cols.map((m) => m.column)],
       [...inRange].reverse().map((hd) => [
         fmtDate(hd.date, { day: "numeric", month: "short", year: "2-digit" }), label(hd), fmt.sec(hd.seconds),
-        ...cols.map((m) => { const v = valueOf(hd, m.key); return v == null ? "—" : m.format(v); })])));
+        ...cols.map((m) => { const v = valueOf(hd, m.key); return v == null ? "—" : m.format(v); })])),
+  ].filter(Boolean));
 }

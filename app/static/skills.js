@@ -17,6 +17,12 @@
 //   tiles: { steadiness: metric key compared "last 4 weeks vs the 4 before" } (optional)
 //   detector: () => import(module with detectHolds(frames)), to log it from video (optional)
 //   filming: how to film it so the detector works
+//   review: how to review one hold over its video (needs detector.frameMetrics) {
+//     live: [{ key, label, format }]  values shown under the video, frame by frame,
+//     line: { key, good, warn }        color of the drawn body line by |value| (degrees),
+//     chart: { key, label, help, range }  that value along the hold (± range),
+//     summary: [{ key, label, format, better: "higher"|"lower"|"zero", note }]  the hold vs your typical,
+//   }
 // }
 
 const sec = (v) => `${(Math.round(v * 10) / 10).toLocaleString("es-ES")} s`;
@@ -55,6 +61,23 @@ export const SKILLS = {
     ],
     tiles: { steadiness: "jitter" },
     detector: () => import("./analysis/handstand.js"),
+    review: {
+      live: [
+        { key: "tilt_deg", label: "Inclinación", format: signed },
+        { key: "shoulder_deg", label: "Hombro", format: deg },
+        { key: "body_deg", label: "Cuerpo", format: deg },
+      ],
+      line: { key: "tilt_deg", good: 3, warn: 7 },
+      chart: { key: "tilt_deg", label: "Inclinación durante el aguante", range: 12,
+        help: "0° es vertical · abajo: piernas hacia el pecho · arriba: hacia la espalda" },
+      summary: [
+        { key: "seconds", label: "Aguante", format: sec, better: "higher" },
+        { key: "jitter", label: "Inestabilidad", format: dec2, better: "lower" },
+        { key: "tilt_deg", label: "Inclinación", format: signed, better: "zero" },
+        { key: "shoulder_deg", label: "Hombro", format: deg, better: "higher" },
+        { key: "body_deg", label: "Cuerpo (hombro–cadera–tobillo)", format: deg, note: "180° = recto" },
+      ],
+    },
     filming: "Móvil en el suelo, de lado respecto a ti, a 2-3 m, con todo el cuerpo a la vista (de las manos a los pies). Puedes grabar todos los intentos en un solo vídeo.",
   },
 };

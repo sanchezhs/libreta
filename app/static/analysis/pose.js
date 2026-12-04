@@ -58,3 +58,34 @@ export function runs(frames, test, maxGap) {
   if (cur) out.push(cur);
   return out;
 }
+
+// ---- pose tracks: the skeleton of one hold, stored to review it later ----
+
+/** Joints kept in a track: arms, hands, torso and legs (enough to draw and measure). */
+export const TRACK_JOINTS = [11, 12, 13, 14, 15, 16, 19, 20, 23, 24, 25, 26, 27, 28];
+const r4 = (v) => Math.round(v * 1e4) / 1e4;
+
+/**
+ * The frames of [start - pad, end + pad] as a compact track:
+ * { fps, t0, w, h, duration, side, joints, f: [[x, y, v, …] | null] }.
+ */
+export function makeTrack(frames, start, end, { pad = 1.5, side = 1, duration = null, fps = 10 } = {}) {
+  const sel = frames.filter((f) => f.t >= start - pad - 1e-6 && f.t <= end + pad + 1e-6);
+  if (!sel.length) return null;
+  return {
+    fps, t0: sel[0].t, w: sel[0].w, h: sel[0].h, duration: duration == null ? null : r4(duration), side,
+    joints: TRACK_JOINTS,
+    f: sel.map((f) => (f.pts ? TRACK_JOINTS.flatMap((j) => [r4(f.pts[j][0]), r4(f.pts[j][1]), Math.round(f.pts[j][2] * 100) / 100]) : null)),
+  };
+}
+
+/** Back to frames { t, w, h, pts } (joints not in the track are invisible). */
+export function trackFrames(track) {
+  return track.f.map((row, i) => {
+    const t = Math.round((track.t0 + i / track.fps) * 1000) / 1000;
+    if (!row) return { t, w: track.w, h: track.h, pts: null };
+    const pts = Array.from({ length: 33 }, () => [0, 0, 0]);
+    track.joints.forEach((j, k) => { pts[j] = [row[3 * k], row[3 * k + 1], row[3 * k + 2]]; });
+    return { t, w: track.w, h: track.h, pts };
+  });
+}

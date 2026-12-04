@@ -293,3 +293,31 @@ def test_exercise_linked_to_skill(client):
     ex = client.get("/api/routine").json()["days"][0]["exercises"][0]
     assert (ex["kind"], ex["skill"], ex["skill_variant"]) == ("reps", None, None)
     assert client.patch(f"/api/exercises/{fondos}", json={"skill": "Bad Slug"}).status_code == 422
+
+
+def test_hold_pose_is_stored_and_kept(client):
+    pose = {"fps": 10, "t0": 4.5, "w": 1080, "h": 1920, "duration": 30.2, "side": -1,
+            "joints": [11, 23, 27], "f": [[0.5, 0.6, 0.9, 0.5, 0.4, 0.9, 0.5, 0.2, 0.8], None]}
+    hold = {"id": "vid_1#6.0", "date": "2026-11-28", "skill": "handstand", "variant": "free",
+            "seconds": 3.2, "video": "vid_1", "start_s": 6.0, "end_s": 9.2, "metrics": {"jitter": 0.5}}
+    assert client.post("/api/holds", json={"holds": [{**hold, "pose": pose}]}).json()["saved"] == 1
+    got = client.get("/api/holds/vid_1%236.0").json()
+    assert got["pose"] == pose and got["seconds"] == 3.2
+    # re-sending the hold without a pose (e.g. a re-import of the CSV) keeps the pose
+    client.post("/api/holds", json={"holds": [{**hold, "seconds": 3.3}]})
+    got = client.get("/api/holds/vid_1%236.0").json()
+    assert got["pose"] == pose and got["seconds"] == 3.3
+    other = {**hold, "id": "vid_2#1.0", "video": "vid_2"}
+    client.post("/api/holds", json={"holds": [other]})
+    listed = client.get("/api/holds", params={"video": "vid_1"}).json()["holds"]
+    assert [(h["id"], h["has_pose"]) for h in listed] == [("vid_1#6.0", True)]
+    assert client.get("/api/holds/vid_2%231.0").json()["pose"] is None
+    assert client.get("/api/holds/nope").status_code == 404
+
+
+def test_hold_pose_rejects_bad_shapes(client):
+    hold = {"id": "x", "date": "2026-11-28", "skill": "handstand", "variant": "free", "seconds": 3}
+    pose = {"fps": 10, "t0": 0, "w": 1080, "h": 1920, "side": 1, "joints": [11, 23], "f": [[0.1] * 6]}
+    assert client.post("/api/holds", json={"holds": [{**hold, "pose": pose}]}).status_code == 200
+    for bad in ({"f": [[0.1] * 5]}, {"joints": [11, 40]}, {"side": 0}, {"fps": 0}):
+        assert client.post("/api/holds", json={"holds": [{**hold, "pose": {**pose, **bad}}]}).status_code == 422
