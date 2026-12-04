@@ -379,18 +379,44 @@ function reconnected() {
   window.dispatchEvent(new Event("libreta:reconnected"));
 }
 
-let lastState = null;
+// Save status in the top bar, as an icon: "saved" shows a check that fades after 3 s;
+// "saving" a small spinner; offline a crossed cloud that stays (it matters), with the
+// number of changes still on the phone. Tapping it says it in words; screen readers
+// get the words too.
+const ICONS = {
+  saved: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  saving: '<path d="M12 3a9 9 0 1 0 9 9"/>',
+  offline: '<path d="M7 18h10a4 4 0 0 0 .6-8A6 6 0 0 0 6.2 9.2 4.5 4.5 0 0 0 7 18z"/><path d="M4 4l16 16"/>',
+};
+let lastState = null, lastKey = null, fadeTimer = null;
 function setStatus(state) {
   const el = document.getElementById("sync");
   if (!el) return;
   const n = Object.keys(loadQueue()).length;
   if (state) lastState = state;
   else if (!n) lastState = null;
-  if (lastState === "error" && n) { el.textContent = `Sin conexión · ${n} sin enviar (a salvo en el móvil)`; el.className = "sync error"; }
-  else if (n) { el.textContent = "Guardando…"; el.className = "sync pending"; }
-  else if (showingSaved) { el.textContent = "Sin conexión · datos guardados"; el.className = "sync pending"; }
-  else { el.textContent = "Guardado ✓"; el.className = "sync"; }
+  const [key, cls, text, badge] =
+    lastState === "error" && n ? ["offline", "error", `Sin conexión · ${n} sin enviar (a salvo en el móvil; se enviarán solos)`, String(n)]
+    : n ? ["saving", "pending", "Guardando…", ""]
+    : showingSaved ? ["offline", "offline", "Sin conexión · estás viendo los datos guardados en el móvil", ""]
+    : ["saved", "", "Guardado", ""];
+  if (key === lastKey && el.dataset.text === text) return;
+  const first = lastKey == null;
+  lastKey = key;
+  el.dataset.text = text;
+  el.className = `sync ${cls}`.trim();
+  el.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[key]}</svg>`
+    + (badge ? `<span class="sync-badge" aria-hidden="true">${badge}</span>` : "");
+  el.append(h("span", { class: "sr-only" }, text));
+  el.title = text;
+  clearTimeout(fadeTimer);
+  // nothing to tell when the app opens with everything saved; after saving, a check for 3 s
+  if (key === "saved") { if (first) el.classList.add("hide"); else fadeTimer = setTimeout(() => el.classList.add("hide"), 3000); }
 }
+document.addEventListener("click", (e) => {
+  const el = e.target.closest?.("#sync");
+  if (el && !el.classList.contains("hide")) toast(el.dataset.text);
+});
 
 export function initQueue() {
   memQueue = loadQueue();
