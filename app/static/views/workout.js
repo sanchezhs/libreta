@@ -1,10 +1,11 @@
 import * as nav from "../nav.js";
-import {
-  api, confirmDialog, dropDraft, flush, fmtDate, fmtDur, getDraft, h, isFilled, OfflineError, pendingOps, putDraft,
-  queueFinish, queuePut, sheet, toast, uuid,
-} from "../lib.js";
+import { h } from "../dom.js";
+import { confirmDialog, sheet, toast } from "../ui.js";
+import { fmtDate, fmtDur, isFilled } from "../format.js";
+import { api, OfflineError, uuid } from "../api.js";
+import { dropDraft, flush, getDraft, pendingOps, putDraft, queueFinish, queuePut } from "../offline.js";
 import { runningTimer } from "../timer.js";
-import { comparable, compareSets, exerciseCard, refSet } from "./exercise-card.js";
+import { comparable, compareSets, exerciseCard, refSet } from "../components/exercise-card.js";
 
 export async function renderWorkout(wid) {
   let w = null;

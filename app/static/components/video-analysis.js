@@ -3,7 +3,11 @@
 // detector finds becomes a set of the exercise (seconds) and a skill hold with its
 // angles (Progress → skill card). Analysing the same video again updates, not duplicates.
 import * as nav from "../nav.js";
-import { api, flush, getDraft, h, isFilled, OfflineError, putDraft, queueDel, queuePut, sheet, toast } from "../lib.js";
+import { h } from "../dom.js";
+import { sheet, toast } from "../ui.js";
+import { isFilled } from "../format.js";
+import { api, OfflineError } from "../api.js";
+import { flush, getDraft, putDraft, queueDel, queuePut } from "../offline.js";
 import { SKILLS, fmt, variantName } from "../skills.js";
 import { makeTrack } from "../analysis/pose.js";
 

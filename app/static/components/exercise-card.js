@@ -1,10 +1,11 @@
 // One exercise of a workout: its sets (reps × kg, or time × kg), "last time", the
 // ↑/↓ against it, the stopwatch or the video analysis, delete with undo, and its menu.
 import * as nav from "../nav.js";
-import {
-  api, flush, fmtDay, fmtDur, fmtKg, fmtSets, getDraft, h, isFilled, OfflineError, parseDur, parseNum, parseTargets,
-  putDraft, queueDel, queuePut, sheet, toast, unitOf, uuid,
-} from "../lib.js";
+import { h } from "../dom.js";
+import { sheet, toast } from "../ui.js";
+import { fmtDay, fmtDur, fmtKg, fmtSets, isFilled, parseDur, parseNum, parseTargets, unitOf } from "../format.js";
+import { api, OfflineError, uuid } from "../api.js";
+import { flush, getDraft, putDraft, queueDel, queuePut } from "../offline.js";
 import { openTimer } from "../timer.js";
 import { SKILLS } from "../skills.js";
 
@@ -214,7 +215,7 @@ export function exerciseCard(w, ex, timers) {
   const fromVideo = timed && SKILLS[ex.skill]?.detector;
   const videoBtn = timed ? h("button", {
     class: fromVideo ? "primary block" : "ghost small",
-    onclick: async () => (await import("./video.js")).openVideoAnalysis(w, ex),
+    onclick: async () => (await import("./video-analysis.js")).openVideoAnalysis(w, ex),
   }, fromVideo ? "Analizar vídeos" : "Registrar con vídeo") : null;
   if (fromVideo) addBtn.className = "ghost block";
 

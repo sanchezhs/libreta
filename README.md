@@ -38,9 +38,17 @@ app/
   logic.py         training rules: deload weeks, last session, progress
   schema.sql, db.py
   static/          the PWA (vanilla JS, no build step)
-    app.js, nav.js, lib.js     router, navigation, helpers + offline save queue
+    app.js, nav.js             router and navigation (back, titles)
+    dom.js, ui.js              h()/svg(); toast, sheet, dialog, help behind ⓘ
+    format.js                  dates, numbers, durations, sets as text
+    api.js                     server calls with a time limit and offline errors
+    offline.js                 save queue, local copy of open workouts, save status icon
+    charts.js, timer.js, theme.js
     skills.js                  static skills measured from video (Pino and its types)
-    views/                     one file per screen; exercise-card.js is one exercise of a workout
+    views/                     one file per screen (a route): home, workout, progress,
+                               history, routine, settings, review
+    components/                pieces of screens: exercise-card, video-analysis, skill-card
+    app.css                    tokens → base → frame → components → one section per screen
     analysis/                  pose → holds, angles and type (pure, tested with node);
                                video.js runs MediaPipe on a video file
     vendor/mediapipe/          model and runtime (scripts/fetch-mediapipe.sh), not in git

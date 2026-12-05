@@ -1,6 +1,9 @@
-import { api, fmtDate, fmtDur, fmtKg, fmtSet, h, todayISO, unitOf, withHelp } from "../lib.js";
+import { h } from "../dom.js";
+import { withHelp } from "../ui.js";
+import { fmtDate, fmtDur, fmtKg, fmtSet, todayISO, unitOf } from "../format.js";
+import { api } from "../api.js";
 import { columnChart, dataTable, lineChart, toT } from "../charts.js";
-import { drawSkill } from "./holds.js";
+import { drawSkill } from "../components/skill-card.js";
 import { SKILLS, skillOf } from "../skills.js";
 
 const RANGES = [["1m", "1 mes", 31], ["3m", "3 meses", 92], ["6m", "6 meses", 183], ["1a", "1 año", 366], ["todo", "Todo", null]];

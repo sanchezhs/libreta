@@ -1,10 +1,13 @@
-import { flush, h, initQueue, toast } from "./lib.js";
+import { h } from "./dom.js";
+import { toast } from "./ui.js";
+import { flush, initQueue } from "./offline.js";
 import * as nav from "./nav.js";
 import { applyTheme } from "./theme.js";
 import { renderHome } from "./views/home.js";
 import { renderWorkout } from "./views/workout.js";
 import { renderHistory, renderExercise } from "./views/history.js";
-import { renderRoutine, renderSettings } from "./views/routine.js";
+import { renderRoutine } from "./views/routine.js";
+import { renderSettings } from "./views/settings.js";
 import { renderProgress } from "./views/progress.js";
 import { renderReview } from "./views/review.js";
 

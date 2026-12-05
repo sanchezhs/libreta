@@ -2,7 +2,7 @@
 // - App files (HTML/JS/CSS) are stored on install and served from the phone.
 // - API reads go to the network first (max 4 s); the last good answer is kept and
 //   used when there is no signal. Responses served this way carry X-Libreta-Offline.
-// - API writes are never cached: the app queues them itself (see lib.js).
+// - API writes are never cached: the app queues them itself (see offline.js).
 const VERSION = "__VERSION__";
 const SHELL = __SHELL__;
 const SHELL_CACHE = `libreta-shell-${VERSION}`;

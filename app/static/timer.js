@@ -5,7 +5,9 @@
 // or a throttled tab never loses seconds. A running timer is also kept in
 // localStorage: if the phone kills the app mid-hold, reopening the workout resumes it.
 
-import { fmtDur, h, sheet } from "./lib.js";
+import { h } from "./dom.js";
+import { sheet } from "./ui.js";
+import { fmtDur } from "./format.js";
 
 const KEY = "libreta.timer.v1";
 const COUNTDOWN = 3;

@@ -3,7 +3,10 @@
 // angle along the hold, and the hold against your typical one. What to show comes from
 // the skill's `review` entry in ../skills.js and its detector's frameMetrics().
 import * as nav from "../nav.js";
-import { api, fmtDate, h, OfflineError, toast } from "../lib.js";
+import { h } from "../dom.js";
+import { toast } from "../ui.js";
+import { fmtDate } from "../format.js";
+import { api, OfflineError } from "../api.js";
 import { SKILLS, skillOf, variantName } from "../skills.js";
 import { median, trackFrames } from "../analysis/pose.js";
 

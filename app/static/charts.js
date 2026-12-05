@@ -1,6 +1,6 @@
 // Small SVG chart kit: time-scaled line chart (crosshair + tooltip) and column chart.
 // Text always uses text tokens; marks carry the series color.
-import { h, svg } from "./lib.js";
+import { h, svg } from "./dom.js";
 
 const DAY = 86400000;
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -247,4 +247,18 @@ export function dataTable(headers, rows) {
       h("table", {},
         h("thead", {}, h("tr", {}, headers.map((c) => h("th", {}, c)))),
         h("tbody", {}, rows.map((r) => h("tr", {}, r.map((c) => h("td", {}, c))))))));
+}
+
+/** A tiny trend line (Inicio → progression), last point marked. */
+export function sparkline(points, w = 88, hgt = 28) {
+  const s = svg("svg", { class: "spark", width: w, height: hgt, viewBox: `0 0 ${w} ${hgt}`, "aria-hidden": "true" });
+  if (points.length < 2) return s;
+  const vals = points.map((p) => p.value);
+  const min = Math.min(...vals), max = Math.max(...vals);
+  const pad = 4;
+  const x = (i) => pad + (i * (w - 2 * pad)) / (points.length - 1);
+  const y = (v) => (max === min ? hgt / 2 : hgt - pad - ((v - min) * (hgt - 2 * pad)) / (max - min));
+  const d = vals.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+  s.append(svg("path", { d }), svg("circle", { cx: x(vals.length - 1), cy: y(vals.at(-1)), r: 3.5 }));
+  return s;
 }

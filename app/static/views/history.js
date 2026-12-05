@@ -1,4 +1,6 @@
-import { api, fmtDate, fmtDur, fmtKg, fmtSet, fmtSets, h, todayISO, unitOf } from "../lib.js";
+import { h } from "../dom.js";
+import { fmtDate, fmtDur, fmtKg, fmtSet, fmtSets, todayISO, unitOf } from "../format.js";
+import { api } from "../api.js";
 import { lineChart, toT } from "../charts.js";
 
 export async function renderHistory() {

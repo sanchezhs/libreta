@@ -1,7 +1,9 @@
 // Progress card for one static skill (handstand, front lever...): weekly charts of the
 // holds measured from video. Everything skill-specific comes from the registry in
 // ../skills.js; this file only knows "holds with seconds and some metrics".
-import { fmtDate, h, withHelp } from "../lib.js";
+import { h } from "../dom.js";
+import { withHelp } from "../ui.js";
+import { fmtDate } from "../format.js";
 import { dataTable, lineChart, toT } from "../charts.js";
 import { fmt } from "../skills.js";
 
