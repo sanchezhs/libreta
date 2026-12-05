@@ -86,6 +86,20 @@ export async function renderWorkout(wid) {
 
 function rerender() { nav.refresh(); }
 
+/** The skill variant of a video set ({ label, short }), if any. */
+const variantOf = (ex, s) => (s.variant ? SKILLS[ex.skill]?.variants[s.variant] : null);
+/** Sets grouped by type, in order of first appearance: [[label or "", sets]]. */
+function byType(ex, sets) {
+  const groups = new Map();
+  for (const s of sets) {
+    const k = s.variant ?? "";
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(s);
+  }
+  if (groups.size < 2 && !sets[0]?.variant) return [["", sets]];
+  return [...groups].map(([k, g]) => [k ? `${variantOf(ex, g[0])?.short || k}:` : "", g]);
+}
+
 // ---- comparing with last time ----
 // A set "scores" by what matters for its kind: seconds for timed sets, estimated 1RM
 // (Epley) when both have weight, reps when neither does. Mixed (weight now, none
@@ -101,14 +115,20 @@ function compareSets(s, ref, timed) {
   }
   return kg === 0 && rkg === 0 ? Math.sign(s.reps - ref.reps) : 0;
 }
-const refSet = (ex, i) => ex.last?.sets?.[i];
+// The set to compare with: the same position last time, counting only sets of the
+// same type (a free handstand isn't compared with one against the wall).
+const sameType = (a, b) => (a.variant ?? null) === (b.variant ?? null);
+const refSet = (ex, s) => {
+  const i = ex.sets.filter((x) => sameType(x, s)).indexOf(s);
+  return i < 0 ? undefined : ex.last?.sets?.filter((x) => sameType(x, s))[i];
+};
 const comparable = (w, ex) => !w.is_deload && ex.last?.sets?.length;
 
 /** Finished workout: what you did, at a glance. */
 function summary(w) {
   const filled = w.exercises.flatMap((e) => e.sets.filter(isFilled).map((s) => ({ s, e })));
   const volume = filled.reduce((a, { s, e }) => a + (e.kind !== "time" && s.reps && s.weight_kg ? s.reps * s.weight_kg : 0), 0);
-  const better = w.exercises.filter((e) => comparable(w, e) && e.sets.filter(isFilled).some((s, i) => compareSets(s, refSet(e, i), e.kind === "time") > 0));
+  const better = w.exercises.filter((e) => comparable(w, e) && e.sets.filter(isFilled).some((s) => compareSets(s, refSet(e, s), e.kind === "time") > 0));
   const mins = w.started_at && w.finished_at ? Math.round((new Date(w.finished_at) - new Date(w.started_at)) / 60000) : null;
   const holds = filled.filter(({ s }) => s.id.startsWith("v:"));
   const tile = (label, value) => h("div", { class: "sum-tile" }, h("span", {}, label), h("strong", {}, value));
@@ -144,7 +164,8 @@ function mergePending(w) {
 
 function exerciseCard(w, ex, timers) {
   const timed = ex.kind === "time";
-  const list = h("div", { class: `sets${timed ? " timed" : ""}` });
+  const video = timed && !!SKILLS[ex.skill];   // its sets name their type: "Libre ›" (wider column)
+  const list = h("div", { class: `sets${timed ? " timed" : ""}${video ? " video" : ""}` });
   const card = h("section", { class: "card" });
 
   const goal = ex.target_reps ? (timed ? targetTime(ex.target_reps) : `${ex.target_reps} reps`) : null;
@@ -167,10 +188,11 @@ function exerciseCard(w, ex, timers) {
   } else if (ex.last) {
     card.append(h("div", { class: "hint" },
       h("span", { class: "muted" }, `Última vez (${fmtDay(ex.last.date)}): `),
-      h("span", { class: "num" }, fmtSets(ex.last.sets), unitOf(ex.last.sets))));
+      ...byType(ex, ex.last.sets).map(([label, sets], k) => h("span", { class: "num" },
+        k ? " · " : "", label ? `${label} ` : "", fmtSets(sets), unitOf(sets)))));
   }
 
-  const labels = h("div", { class: `set-labels${timed ? " timed" : ""}` }, h("span"), h("span", {}, timed ? "tiempo" : "reps"),
+  const labels = h("div", { class: `set-labels${timed ? " timed" : ""}${video ? " video" : ""}` }, h("span"), h("span", {}, timed ? "tiempo" : "reps"),
     h("span", { class: "x" }, "×"), h("span", {}, "kg"), timed ? h("span") : null, h("span"));
   const refreshTrends = () => { for (const row of list.children) row._trend?.(); };   // positions shift after a delete
   const renumber = () => {
@@ -199,7 +221,7 @@ function exerciseCard(w, ex, timers) {
     });
     const trend = h("span", { class: "trend" });
     const showTrend = () => {
-      const c = comparable(w, ex) ? compareSets(s, refSet(ex, ex.sets.indexOf(s)), timed) : 0;
+      const c = comparable(w, ex) ? compareSets(s, refSet(ex, s), timed) : 0;
       trend.textContent = c > 0 ? "↑" : c < 0 ? "↓" : "";
       trend.className = `trend${c > 0 ? " up" : c < 0 ? " down" : ""}`;
       trend.setAttribute("aria-label", c > 0 ? "mejor que la última vez" : c < 0 ? "peor que la última vez" : "");
@@ -248,7 +270,8 @@ function exerciseCard(w, ex, timers) {
       // sets logged from a video open their hold (skeleton / video); the rest, the stopwatch
       s.id.startsWith("v:")
         ? h("a", { class: "set-review", href: `#/aguante/${encodeURIComponent(s.id.split(":").slice(2).join(":"))}`,
-          "aria-label": "Revisar este aguante" }, "Ver")
+          "aria-label": `Revisar este aguante${s.variant ? ` (${variantOf(ex, s)?.label.toLowerCase() || s.variant})` : ""}` },
+          variantOf(ex, s)?.short || "Ver", " ›")
         : timed ? h("button", { class: "icon ghost set-timer", "aria-label": "Cronometrar esta serie", onclick: () => timeIt() }, "▶") : null,
       h("button", {
         class: "icon ghost set-del", "aria-label": "Borrar serie",

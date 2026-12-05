@@ -5,7 +5,7 @@
 // skill = {
 //   name: shown as the card title,
 //   main: the variant used for the summary tiles and single-variant charts,
-//   variants: { slug: { label, color } }  (fixed order = fixed colors),
+//   variants: { slug: { label, short, color } }  (fixed order = fixed colors; short: on a set row),
 //   metrics: [{
 //     key: "seconds" or a key of the hold's metrics object,
 //     label, help, format (value -> text), axis (tick -> text, optional),
@@ -15,7 +15,9 @@
 //     column: short header for the data table (omit to leave it out of the table),
 //   }],
 //   tiles: { steadiness: metric key compared "last 4 weeks vs the 4 before" } (optional)
-//   detector: () => import(module with detectHolds(frames)), to log it from video (optional)
+//   detector: () => import(module with detectHolds(frames)), to log it from video (optional);
+//     if the module also has classify(holds) -> [variant], the variant of each hold is
+//     suggested, so one exercise ("Pino") covers all its variants
 //   filming: how to film it so the detector works
 //   review: how to review one hold over its video (needs detector.frameMetrics) {
 //     live: [{ key, label, format }]  values shown under the video, frame by frame,
@@ -37,9 +39,9 @@ export const SKILLS = {
     name: "Pino",
     main: "free",
     variants: {
-      free: { label: "Libre", color: "var(--s1)" },
-      wall_chest: { label: "Cara a la pared", color: "var(--s2)" },
-      wall_back: { label: "Espalda a la pared", color: "var(--s3)" },
+      free: { label: "Libre", short: "Libre", color: "var(--s1)" },
+      wall_chest: { label: "Cara a la pared", short: "Pared", color: "var(--s2)" },
+      wall_back: { label: "Espalda a la pared", short: "Espalda", color: "var(--s3)" },
     },
     metrics: [
       {

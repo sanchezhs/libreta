@@ -343,8 +343,8 @@ def get_workout(wid: str, conn=Depends(get_conn)):
     w = dict(w)
     settings = logic.get_settings(conn, logic.parse_date(w["date"]))
     sets = [dict(r) for r in conn.execute(
-        "SELECT id, exercise_id, position, reps, seconds, weight_kg, client_ts FROM set_entry "
-        "WHERE workout_id = ? ORDER BY position", (wid,))]
+        "SELECT s.id, s.exercise_id, s.position, s.reps, s.seconds, s.weight_kg, s.client_ts, h.variant "
+        f"FROM set_entry s {logic.VARIANT_JOIN} WHERE s.workout_id = ? ORDER BY s.position", (wid,))]
 
     planned = []
     if w["routine_day_id"] is not None:
@@ -600,6 +600,20 @@ def get_hold(hold_id: str, conn=Depends(get_conn)):
         raise HTTPException(404, "Aguante no encontrado")
     p = conn.execute("SELECT data FROM skill_hold_pose WHERE hold_id = ?", (hold_id,)).fetchone()
     return {**_hold(r), "pose": json.loads(p["data"]) if p else None}
+
+
+class HoldPatch(BaseModel):
+    variant: Slug
+
+
+@app.patch("/api/holds/{hold_id:path}")
+def patch_hold(hold_id: str, body: HoldPatch, conn=Depends(get_conn)):
+    """Correct a hold's type (e.g. the video analysis took a free hold for a wall one)."""
+    with tx(conn):
+        cur = conn.execute("UPDATE skill_hold SET variant = ? WHERE id = ?", (body.variant, hold_id))
+    if not cur.rowcount:
+        raise HTTPException(404, "Aguante no encontrado")
+    return {"ok": True}
 
 
 @app.post("/api/holds")

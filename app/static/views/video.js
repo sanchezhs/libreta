@@ -10,9 +10,12 @@ import { makeTrack } from "../analysis/pose.js";
 const stemOf = (name) => name.replace(/\.[^.]+$/, "").replace(/[^\w.-]+/g, "_").slice(0, 80);
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
-/** Skills that can be logged from video, as "skill/variant" choices. */
+/** Skills that can be logged from video: each one with its type detected per hold
+ * (variant null), or always the same type. */
 const choices = () => Object.entries(SKILLS).filter(([, sk]) => sk.detector)
-  .flatMap(([slug, sk]) => Object.keys(sk.variants).map((v) => ({ skill: slug, variant: v, label: variantName(sk, v) })));
+  .flatMap(([slug, sk]) => [{ skill: slug, variant: null, label: `${sk.name} (el tipo se detecta solo)` },
+    ...Object.keys(sk.variants).map((v) => ({ skill: slug, variant: v, label: `Siempre ${variantName(sk, v)}` }))]);
+const exerciseLabel = (sk, variant) => (variant ? variantName(sk, variant) : `${sk.name} · el tipo se detecta solo`);
 
 /** Link an exercise to a skill (it becomes "logged from video"). */
 async function linkExercise(w, ex, skill, variant) {
@@ -54,7 +57,7 @@ export function openVideoAnalysis(w, ex) {
   const askLink = () => show(
     h("p", { class: "muted small", style: "margin:0" }, "¿Qué estás grabando en este ejercicio? Se recordará para la próxima vez."),
     ...choices().map((c) => h("button", {
-      class: `block${c.skill === ex.skill && c.variant === ex.skill_variant ? " primary" : ""}`,
+      class: `block${c.skill === ex.skill && c.variant === (ex.skill_variant ?? null) ? " primary" : ""}`,
       onclick: async () => {
         try { await linkExercise(w, ex, c.skill, c.variant); }
         catch (e) { toast(e instanceof OfflineError ? "Sin conexión: esto necesita internet." : e.message); return; }
@@ -69,7 +72,7 @@ export function openVideoAnalysis(w, ex) {
       onchange: () => input.files.length && analyse([...input.files]) });
     show(
       h("div", { class: "row between" },
-        h("span", {}, h("strong", {}, variantName(sk, ex.skill_variant))),
+        h("span", {}, h("strong", {}, exerciseLabel(sk, ex.skill_variant))),
         h("button", { class: "ghost small", onclick: askLink }, "Cambiar")),
       h("p", { class: "muted small", style: "margin:0" }, sk.filming),
       h("p", { class: "muted small", style: "margin:0" }, "Puedes elegir varios vídeos a la vez. Se analizan en el móvil y no se suben: solo se guardan los tiempos, los ángulos y el esqueleto."),
@@ -109,6 +112,9 @@ export function openVideoAnalysis(w, ex) {
             },
           });
           v.holds = detector.detectHolds(frames);
+          // the type of each hold: the exercise's if it has one, else what the hold looks like
+          const auto = ex.skill_variant ? null : detector.classify?.(v.holds);
+          v.holds.forEach((hd, k) => { hd.variant = ex.skill_variant || auto?.[k] || SKILLS[ex.skill].main; hd.auto = !!auto; });
           // the skeleton of each hold, to review it later (Progreso → the hold)
           for (const hd of v.holds) hd.pose = makeTrack(frames, hd.start, hd.end, { side: hd.side, duration: vid.duration });
           for (const hd of v.holds) hd.thumb = await vid.thumb((hd.start + hd.end) / 2);
@@ -128,7 +134,9 @@ export function openVideoAnalysis(w, ex) {
   // ---- step 3: review and save ----
   const results = (videos) => {
     const sk = SKILLS[ex.skill];
-    const holds = videos.flatMap((v) => v.holds.map((hd) => Object.assign(hd, { stem: v.stem, keep: true, variant: ex.skill_variant })));
+    const holds = videos.flatMap((v) => v.holds.map((hd) => Object.assign(hd, { stem: v.stem, keep: true })));
+    const variantSelect = (value, label, onchange) => h("select", { "aria-label": label, onchange: (e) => onchange(e.target.value) },
+      Object.entries(sk.variants).map(([v, V]) => h("option", { value: v, selected: v === value }, V.label)));
     const saveBtn = h("button", { class: "primary", onclick: () => save(holds, saveBtn) });
     const update = () => {
       const k = holds.filter((hd) => hd.keep).length;
@@ -138,8 +146,7 @@ export function openVideoAnalysis(w, ex) {
     const row = (hd) => {
       const box = h("input", { type: "checkbox", checked: true, "aria-label": `Guardar el aguante de ${fmt.sec(hd.seconds)}`,
         onchange: () => { hd.keep = box.checked; update(); } });
-      const sel = h("select", { "aria-label": "Tipo", onchange: () => { hd.variant = sel.value; } },
-        Object.entries(sk.variants).map(([v, V]) => h("option", { value: v, selected: v === hd.variant }, V.label)));
+      const sel = hd.sel = variantSelect(hd.variant, "Tipo", (v) => { hd.variant = v; });
       return h("label", { class: "vid-hold" },
         box,
         h("img", { src: hd.thumb, alt: "", class: "vid-thumb" }),
@@ -149,12 +156,22 @@ export function openVideoAnalysis(w, ex) {
           sel));
     };
     const many = videos.length > 1;
+    // most videos are one type: change it once for all its holds
+    const videoType = (v) => {
+      const sel = variantSelect(v.holds[0].variant, `Tipo de todos los aguantes de ${v.file.name}`, (val) => {
+        for (const hd of v.holds) { hd.variant = val; hd.sel.value = val; }
+      });
+      const same = v.holds.every((hd) => hd.variant === v.holds[0].variant);
+      if (!same) sel.prepend(h("option", { value: "", selected: true, disabled: true }, "Varios"));
+      return h("label", { class: "row small vid-type" }, h("span", { class: "muted" }, "Todo el vídeo:"), sel);
+    };
     const sections = videos.flatMap((v) => [
       many || v.error || !v.holds.length ? h("div", { class: "vid-file" },
         h("strong", {}, v.file.name),
         h("span", { class: "muted small" }, v.error ? "No se pudo analizar"
           : v.holds.length ? (v.holds.length === 1 ? "1 aguante" : `${v.holds.length} aguantes`) : "Ningún aguante")) : null,
       v.error ? h("p", { class: "muted small", style: "margin:0" }, v.error.charAt(0).toUpperCase() + v.error.slice(1)) : null,
+      v.holds.length > 1 ? videoType(v) : null,
       ...v.holds.map(row),
     ]);
     if (!holds.length) {
@@ -165,7 +182,8 @@ export function openVideoAnalysis(w, ex) {
     }
     update();
     show(h("p", { style: "margin:0" }, `${holds.length === 1 ? "1 aguante" : `${holds.length} aguantes`}${many ? ` en ${videos.length} vídeos` : " en el vídeo"}.`),
-      h("p", { class: "muted small", style: "margin:0" }, "Desmarca los que no quieras guardar (por ejemplo, un intento que no cuenta)."),
+      h("p", { class: "muted small", style: "margin:0" }, "Desmarca los que no quieras guardar (por ejemplo, un intento que no cuenta).",
+        holds.some((hd) => hd.auto) ? " El tipo (libre, pared…) se ha detectado solo: revísalo." : ""),
       ...sections,
       h("div", { class: "dlg-actions" }, h("button", { onclick: () => close() }, "Cancelar"), saveBtn));
   };

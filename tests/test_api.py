@@ -366,3 +366,32 @@ def test_holds_go_with_their_video_sets(client):
     # ...until its last set goes; holds imported without sets are never touched
     client.delete(f"/api/workouts/{w2}")
     assert ids() == ["old#3.0"]
+
+
+def test_video_sets_carry_their_variant(client):
+    setup_day(client)
+    ex = client.get("/api/routine").json()["days"][0]["exercises"][0]["id"]
+    holds = [{"id": f"v1#{i}.0", "date": "2026-12-04", "skill": "handstand", "variant": v, "seconds": 4.0,
+              "video": "v1", "start_s": i, "end_s": i + 4} for i, v in enumerate(["free", "wall_chest"])]
+    client.post("/api/holds", json={"holds": holds})
+    w1 = client.post("/api/workouts", json={"date": "2026-12-04"}).json()["id"]
+    ops = [{"op": "put", "id": f"v:{w1[:8]}:{hd['id']}", "ts": 1,
+            "data": {"workout_id": w1, "exercise_id": ex, "position": i, "seconds": 4}} for i, hd in enumerate(holds)]
+    ops.append({"op": "put", "id": "manual-1", "ts": 1, "data": {"workout_id": w1, "exercise_id": ex, "position": 2, "seconds": 9}})
+    client.post("/api/sync", json={"ops": ops})
+    sets = next(e for e in client.get(f"/api/workouts/{w1}").json()["exercises"] if e["id"] == ex)["sets"]
+    assert [s["variant"] for s in sets] == ["free", "wall_chest", None]
+    # ...and so does "last time", to compare like with like
+    last = next(e for d in client.get("/api/plan").json()["days"] for e in d["exercises"] if e["id"] == ex)["last"]
+    assert [s.get("variant") for s in last["sets"]] == ["free", "wall_chest", None]
+
+
+def test_hold_type_can_be_corrected(client):
+    hd = {"id": "v#1.0", "date": "2026-12-05", "skill": "handstand", "variant": "wall_chest", "seconds": 8.8,
+          "video": "v", "start_s": 1, "end_s": 9.8, "metrics": {"jitter": 0.3}}
+    client.post("/api/holds", json={"holds": [hd]})
+    assert client.patch("/api/holds/v%231.0", json={"variant": "free"}).status_code == 200
+    got = client.get("/api/holds/v%231.0").json()
+    assert (got["variant"], got["seconds"], got["metrics"]) == ("free", 8.8, {"jitter": 0.3})
+    assert client.patch("/api/holds/nope", json={"variant": "free"}).status_code == 404
+    assert client.patch("/api/holds/v%231.0", json={"variant": "Not a slug"}).status_code == 422

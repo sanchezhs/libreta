@@ -105,3 +105,27 @@ export function detectHolds(frames) {
   }
   return holds;
 }
+
+/**
+ * Which variant each hold looks like: "free", "wall_chest" or "wall_back".
+ *   back to the wall: the legs lean toward the back and the body arches (a banana);
+ *   chest to the wall: the wall holds you, so almost no corrections, for a while,
+ *     with the legs resting toward the chest (a steady hold straight up is free) or
+ *     for longer than a free hold lasts (so far);
+ *   anything else: free.
+ * A video is nearly always one variant, so when most of its holds agree, all take
+ * that answer: it rescues a long, steady free hold that alone would look like a wall.
+ * Calibrated on 171 labelled holds: 169 right (and the 8 videos of
+ * 2026-12-05). Free holds will get longer: then the 15 s needs raising.
+ */
+export function classify(holds) {
+  const one = ({ seconds, metrics: m }) =>
+    m.tilt_deg > 4 && m.body_deg < 170 ? "wall_back"
+      : m.jitter < 0.6 && seconds > 5 && (m.tilt_deg < -2 || seconds > 15) ? "wall_chest"
+        : "free";
+  const guess = holds.map(one);
+  const counts = {};
+  for (const g of guess) counts[g] = (counts[g] || 0) + 1;
+  const [top, n] = Object.entries(counts).sort((a, b) => b[1] - a[1])[0] || [];
+  return n > holds.length / 2 ? guess.map(() => top) : guess;
+}

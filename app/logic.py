@@ -268,10 +268,17 @@ def last_session(conn: sqlite3.Connection, exercise_id: int, exclude_workout: st
     return {"workout_id": w["id"], "date": w["date"], "is_deload": bool(w["is_deload"]), "sets": sets}
 
 
+# A set logged from video ("v:<workout>:<hold id>") is one skill hold; its variant
+# (free, wall_chest...) lives in the hold.
+HOLD_OF_SET = "substr(substr(s.id, 3), instr(substr(s.id, 3), ':') + 1)"
+VARIANT_JOIN = f"LEFT JOIN skill_hold h ON s.id LIKE 'v:%' AND h.id = {HOLD_OF_SET}"
+
+
 def session_sets(conn: sqlite3.Connection, workout_id: str, exercise_id: int) -> list[dict]:
-    return [dict(r) for r in conn.execute(
-        "SELECT reps, seconds, weight_kg FROM set_entry s WHERE workout_id = ? AND exercise_id = ? "
-        f"AND {FILLED} ORDER BY position", (workout_id, exercise_id))]
+    rows = conn.execute(
+        f"SELECT s.reps, s.seconds, s.weight_kg, h.variant FROM set_entry s {VARIANT_JOIN} "
+        f"WHERE s.workout_id = ? AND s.exercise_id = ? AND {FILLED} ORDER BY s.position", (workout_id, exercise_id))
+    return [{k: v for k, v in dict(r).items() if k != "variant" or v} for r in rows]
 
 
 def is_timed(conn: sqlite3.Connection, exercise_id: int) -> bool:

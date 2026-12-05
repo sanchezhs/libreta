@@ -3,7 +3,7 @@
 // angle along the hold, and the hold against your typical one. What to show comes from
 // the skill's `review` entry in ../skills.js and its detector's frameMetrics().
 import * as nav from "../nav.js";
-import { api, fmtDate, h, toast } from "../lib.js";
+import { api, fmtDate, h, OfflineError, toast } from "../lib.js";
 import { SKILLS, skillOf, variantName } from "../skills.js";
 import { median, trackFrames } from "../analysis/pose.js";
 
@@ -55,6 +55,27 @@ function summary(skill, spec, hold, all) {
       `Típico: la mediana de tus aguantes ${(skill.variants[hold.variant]?.label || hold.variant).toLowerCase()} de las 4 semanas hasta ese día.`) : null);
 }
 
+/** The hold's type, to correct it if the video analysis got it wrong. */
+function typePicker(skill, hold) {
+  const sel = h("select", {
+    "aria-label": "Tipo de aguante",
+    onchange: async () => {
+      const prev = hold.variant;
+      sel.disabled = true;
+      try {
+        await api(`/api/holds/${enc(hold.id)}`, { method: "PATCH", body: { variant: sel.value } });
+      } catch (e) {
+        sel.value = prev; sel.disabled = false;
+        toast(e instanceof OfflineError ? "Sin conexión: cambiar el tipo necesita internet." : e.message);
+        return;
+      }
+      toast(`Ahora es ${variantName(skill, sel.value)}`);
+      nav.refresh();   // title, "tu típico" and the progress charts follow the new type
+    },
+  }, Object.entries(skill.variants).map(([v, V]) => h("option", { value: v, selected: v === hold.variant }, V.label)));
+  return h("label", { class: "row small vid-type", style: "margin-top:8px" }, h("span", { class: "muted" }, "Tipo:"), sel);
+}
+
 export async function renderReview(id) {
   const hold = await api(`/api/holds/${enc(id)}`);
   const { holds: all } = await api(`/api/holds?skill=${enc(hold.skill)}`);
@@ -65,7 +86,8 @@ export async function renderReview(id) {
 
   const header = h("div", {},
     h("h1", { style: "margin:0" }, `${SKILLS[hold.skill] ? variantName(skill, hold.variant) : skill.name} · ${fmtDate(hold.date, { day: "numeric", month: "short" })}`),
-    h("div", { class: "muted small" }, [hold.video, siblings.length > 1 ? `${siblings.length} aguantes en el vídeo` : null].filter(Boolean).join(" · ")));
+    h("div", { class: "muted small" }, [hold.video, siblings.length > 1 ? `${siblings.length} aguantes en el vídeo` : null].filter(Boolean).join(" · ")),
+    SKILLS[hold.skill] ? typePicker(skill, hold) : null);
   const chips = siblings.length > 1 ? h("div", { class: "rv-chips" }, siblings.map((x, i) => h("button", {
     class: x.id === hold.id ? "on" : "", "aria-pressed": String(x.id === hold.id),
     onclick: () => { if (x.id !== hold.id) nav.replace(`#/aguante/${enc(x.id)}`); },
