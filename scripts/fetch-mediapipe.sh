@@ -1,9 +1,9 @@
 #!/bin/sh
 # Downloads MediaPipe (pose landmarker) for the posture lab page into $1
-# (default: app/static/lab/vendor). Pinned versions, checked by SHA-256.
+# (default: app/static/vendor/mediapipe). Pinned versions, checked by SHA-256.
 # Not kept in git (~45 MB); the Docker build runs this script.
 set -eu
-OUT=${1:-app/static/lab/vendor}
+OUT=${1:-app/static/vendor/mediapipe}
 VER=1.2.3
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT

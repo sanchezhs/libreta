@@ -12,5 +12,5 @@ wheels/
 # App data
 data/
 
-# MediaPipe for the posture lab (scripts/fetch-mediapipe.sh)
-app/static/lab/vendor/
+# MediaPipe (scripts/fetch-mediapipe.sh)
+app/static/vendor/mediapipe/

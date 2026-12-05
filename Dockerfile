@@ -11,7 +11,7 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy LIBRETA_DB=/data/libreta.db
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev
 COPY app ./app
-COPY --from=mediapipe /vendor ./app/static/lab/vendor
+COPY --from=mediapipe /vendor ./app/static/vendor/mediapipe
 RUN useradd -u 1000 -m libreta && mkdir -p /data && chown libreta /data
 USER libreta
 EXPOSE 8090

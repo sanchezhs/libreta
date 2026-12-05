@@ -32,8 +32,9 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin || req.method !== "GET") return;
   if (url.pathname.startsWith("/api/")) { event.respondWith(networkFirst(req)); return; }
   // The app is one page at "/" (screens are #/hash routes). Other pages, like the
-  // posture lab, are not part of the app and go to the network.
-  if (url.pathname.startsWith("/static/lab/")) return;
+  // posture lab, are not part of the app and go to the network; so does MediaPipe
+  // (vendor/, ~20 MB), only needed to analyse a video, which takes a connection anyway.
+  if (url.pathname.startsWith("/static/lab/") || url.pathname.startsWith("/static/vendor/")) return;
   if (req.mode === "navigate") { event.respondWith(shell("/", req)); return; }
   if (url.pathname.startsWith("/static/")) event.respondWith(shell(url.pathname, req));
 });

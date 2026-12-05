@@ -1,16 +1,16 @@
 // Pose landmarks for a whole video file, on the phone: the video never leaves it.
-// Loaded on demand (it pulls MediaPipe, ~20 MB with the model), so it lives in lab/,
-// outside the app shell the service worker keeps offline.
-import { FilesetResolver, PoseLandmarker } from "./vendor/vision_bundle.mjs";
+// Loaded on demand: it pulls MediaPipe (~20 MB with the model, in vendor/mediapipe),
+// which stays outside the app shell the service worker keeps offline.
+import { FilesetResolver, PoseLandmarker } from "../vendor/mediapipe/vision_bundle.mjs";
 
 const MAX_SIDE = 640;  // frames are scaled down to this before detection (as in the calibration)
 
 let fileset = null;
 
 async function landmarker() {
-  fileset ||= await FilesetResolver.forVisionTasks("/static/lab/vendor/wasm");
+  fileset ||= await FilesetResolver.forVisionTasks("/static/vendor/mediapipe/wasm");
   const make = (delegate) => PoseLandmarker.createFromOptions(fileset, {
-    baseOptions: { modelAssetPath: "/static/lab/vendor/pose_landmarker_full.task", delegate },
+    baseOptions: { modelAssetPath: "/static/vendor/mediapipe/pose_landmarker_full.task", delegate },
     runningMode: "VIDEO", numPoses: 1,
     minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5,
   });

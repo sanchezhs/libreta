@@ -95,7 +95,7 @@ export function openVideoAnalysis(w, ex) {
     const awake = keepScreenOn();
     const t0 = Date.now();
     try {
-      const [{ openVideo }, detector] = await Promise.all([import("/static/lab/video.js"), SKILLS[ex.skill].detector()]);
+      const [{ openVideo }, detector] = await Promise.all([import("../analysis/video.js"), SKILLS[ex.skill].detector()]);
       for (const [i, file] of files.entries()) {
         which.textContent = n > 1 ? `Vídeo ${i + 1} de ${n} · ${file.name}` : file.name;
         const v = { file, stem: stemOf(file.name), holds: [], error: null };

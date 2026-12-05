@@ -3,4 +3,4 @@ data
 .git
 __pycache__
 tests
-app/static/lab/vendor
+app/static/vendor/mediapipe

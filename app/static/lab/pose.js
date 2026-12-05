@@ -4,7 +4,7 @@
 // trained mostly on people standing up) and records both, as numbers only, to the
 // server for analysis.
 
-import { FilesetResolver, PoseLandmarker } from "./vendor/vision_bundle.mjs";
+import { FilesetResolver, PoseLandmarker } from "../vendor/mediapipe/vision_bundle.mjs";
 
 const $ = (id) => document.getElementById(id);
 const video = $("video"), canvas = $("canvas"), ctx = canvas.getContext("2d");
@@ -48,9 +48,9 @@ async function loadModels() {
   status("Cargando modelo…");
   for (const d of Object.values(det)) d?.close();
   det = { normal: null, rotated: null };
-  fileset ||= await FilesetResolver.forVisionTasks("/static/lab/vendor/wasm");
+  fileset ||= await FilesetResolver.forVisionTasks("/static/vendor/mediapipe/wasm");
   const make = async (delegate) => PoseLandmarker.createFromOptions(fileset, {
-    baseOptions: { modelAssetPath: `/static/lab/vendor/pose_landmarker_${$("model").value}.task`, delegate },
+    baseOptions: { modelAssetPath: `/static/vendor/mediapipe/pose_landmarker_${$("model").value}.task`, delegate },
     runningMode: "VIDEO", numPoses: 1,
     minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5,
   });
