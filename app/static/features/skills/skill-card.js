@@ -66,11 +66,11 @@ function tile(label, value, sub) {
  * steadiness, if the skill has it) of the last 4 weeks with data vs the 4 before them.
  * Each week counts once (its median), as in the charts.
  */
-function tiles(skill, holds) {
+function tiles(skill, holds, tries) {
   const main = holds.filter((hd) => hd.variant === skill.main);
-  if (!main.length) return [];
+  if (!main.length && !tries.length) return [];
   const secs = skill.metrics.find((m) => m.key === "seconds");
-  const best = main.reduce((a, b) => (b.seconds > a.seconds ? b : a));
+  const best = main.length ? main.reduce((a, b) => (b.seconds > a.seconds ? b : a)) : null;
   const recentVsBefore = (key) => {
     const weeks = weekly(main, key).map((w) => w.v);
     if (!weeks.length) return null;
@@ -83,9 +83,14 @@ function tiles(skill, holds) {
     if (r) out.push(tile(label, format(r.now), r.before != null ? `antes ${format(r.before)}` : null));
   };
   const mainLabel = skill.variants[skill.main].label.toLowerCase();
-  out.push(tile(`Mejor ${mainLabel}`, secs.format(best.seconds), fmtDate(best.date, { day: "numeric", month: "short" })));
-  add("Típico", "seconds", secs.format);
-  const st = skill.tiles?.steadiness && skill.metrics.find((m) => m.key === skill.tiles.steadiness);
+  if (main.length) {
+    out.push(tile(`Mejor ${mainLabel}`, secs.format(best.seconds), fmtDate(best.date, { day: "numeric", month: "short" })));
+    add("Típico", "seconds", secs.format);
+  }
+  // Success: of the tries in the videos that counted them, how many became holds.
+  const nTries = tries.reduce((n, a) => n + a.attempts, 0), nHeld = tries.reduce((n, a) => n + a.holds, 0);
+  if (nTries) out.push(tile("Éxito", `${Math.round((100 * nHeld) / nTries)} %`, `${nHeld} de ${plural(nTries, "intento", "intentos")}`));
+  const st = main.length && skill.tiles?.steadiness && skill.metrics.find((m) => m.key === skill.tiles.steadiness);
   if (st) add(st.column || st.label, st.key, st.format);
   return [
     h("div", { class: "tiles" }, out),
@@ -112,10 +117,12 @@ function holdList(skill, holds) {
  * Draw one skill's card into `card`.
  * slug: the skill's id; skill: its registry entry; holds: its rows from /api/holds;
  * from: ISO date where the chosen period starts; store: the Progress screen's
- * localStorage helper (remembers the chosen metric per skill).
+ * localStorage helper (remembers the chosen metric per skill); attempts: its rows of
+ * tries per video (the success rate).
  */
-export function drawSkill(card, slug, skill, holds, from, store) {
+export function drawSkill(card, slug, skill, holds, from, store, attempts = []) {
   const inRange = holds.filter((hd) => hd.date >= from);
+  const triesInRange = attempts.filter((a) => a.date >= from);
   const key = `skill.${slug}.metric`;
   const M = skill.metrics.find((m) => m.key === store.get(key, null)) || skill.metrics[0];
   const redraw = () => drawSkill(card, slug, skill, holds, from, store);
@@ -131,7 +138,7 @@ export function drawSkill(card, slug, skill, holds, from, store) {
   card.replaceChildren(...[
     ...withHelp(skill.name, M.help, `skill.${slug}.${M.key}`),
     ...(seg ? [seg] : []),
-    ...tiles(skill, inRange),
+    ...tiles(skill, inRange, triesInRange),
     inRange.length ? chart(skill, M, inRange) : h("p", { class: "empty" }, "Sin aguantes en este periodo."),
     skill.review ? holdList(skill, inRange) : null,
     dataTable(["Fecha", "Tipo", "Aguante", ...cols.map((m) => m.column)],

@@ -37,9 +37,9 @@ const fmtNum = (v, unit) => {
 
 export async function renderProgress(focusId) {
   // Skill holds are optional: if they fail to load, the rest of the screen still works.
-  const [data, holds] = await Promise.all([
+  const [data, { holds, attempts }] = await Promise.all([
     api("/api/progress", { today: true }),
-    api("/api/holds").then((r) => r.holds).catch(() => []),
+    api("/api/holds").then((r) => ({ holds: r.holds, attempts: r.attempts || [] })).catch(() => ({ holds: [], attempts: [] })),
   ]);
   const root = h("div", { class: "stack", style: "gap:16px" });
   const withData = data.exercises.filter((e) => e.sessions.length);
@@ -84,7 +84,7 @@ export async function renderProgress(focusId) {
       drawCompare(cmpCard, data, state, from);
       drawWeeks(weekCard, data, from);
     }
-    for (const c of skillCards) drawSkill(c.card, c.slug, c.skill, c.holds, from, store);
+    for (const c of skillCards) drawSkill(c.card, c.slug, c.skill, c.holds, from, store, attempts.filter((a) => a.skill === c.slug));
   };
 
   // Sections, so you go straight to what you came for instead of scrolling it all.

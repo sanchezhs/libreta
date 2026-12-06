@@ -273,7 +273,7 @@ def test_holds_reject_bad_input(client):
     assert client.post("/api/holds", json={"holds": [{**base, "date": "2026-13-40"}]}).status_code == 422
     assert client.post("/api/holds", json={"holds": [{**base, "seconds": 0}]}).status_code == 422
     assert client.post("/api/holds", json={"holds": [{**base, "metrics": {"x": "abc"}}]}).status_code == 422
-    assert client.get("/api/holds").json() == {"holds": []}
+    assert client.get("/api/holds").json() == {"holds": [], "attempts": []}
 
 
 def test_exercise_linked_to_skill(client):
@@ -406,3 +406,20 @@ def test_cors_allows_the_android_app(client):
     assert res.headers["access-control-allow-origin"] == "https://localhost"
     other = client.get("/api/settings", headers={"Origin": "https://evil.example"})
     assert "access-control-allow-origin" not in other.headers
+
+
+def test_skill_attempts_per_video(client):
+    """Tries at a skill per video (held or not), kept with the holds; re-analysing replaces."""
+    hold = {"id": "v1#2.0", "date": "2026-12-01", "skill": "handstand", "variant": "free", "seconds": 3.1, "video": "v1"}
+    tries = {"skill": "handstand", "video": "v1", "date": "2026-12-01", "attempts": 7, "holds": 1}
+    r = client.post("/api/holds", json={"holds": [hold], "attempts": [tries]})
+    assert r.json() == {"ok": True, "saved": 1}
+    # a video with tries and no hold at all
+    client.post("/api/holds", json={"holds": [], "attempts": [{**tries, "video": "v2", "attempts": 4, "holds": 0}]})
+    client.post("/api/holds", json={"holds": [], "attempts": [{**tries, "attempts": 8, "holds": 2}]})
+    got = client.get("/api/holds?skill=handstand").json()["attempts"]
+    assert [(a["video"], a["attempts"], a["holds"]) for a in got] == [("v1", 8, 2), ("v2", 4, 0)]
+    assert client.get("/api/holds?skill=front_lever").json()["attempts"] == []
+    assert client.get("/api/holds?video=v2").json()["attempts"][0]["attempts"] == 4
+    bad = client.post("/api/holds", json={"holds": [], "attempts": [{**tries, "date": "ayer"}]})
+    assert bad.status_code == 422

@@ -18,6 +18,8 @@ import { makeTrack } from "./analysis/pose.js";
 import { drawBones, fitRect } from "./analysis/draw.js";
 import { openVideoAnalysis, stemOf } from "./video-analysis.js";
 import { DEFAULT_FOLDER, bitrateOf, liveSettings, setLiveSettings } from "./settings.js";
+import { holdNote, variantAt } from "./logic.js";
+import { api } from "../../data/api.js";
 
 const zoomLabel = (z) => `${(Math.round(z * 10) / 10).toLocaleString("es-ES")}×`;
 const clock = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -29,6 +31,8 @@ const STATUS = {
   hold: "Aguantando",
 };
 const COLOR = { hold: "#4ade80", position: "#facc15", out: "#fff", null: "#fff" };
+const STEADY = { more: "más estable", same: "estable como siempre", less: "menos estable" };
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 export async function openLive(w, ex) {
   const skill = SKILLS[ex.skill];
@@ -37,7 +41,14 @@ export async function openLive(w, ex) {
   const lens = prefs.lens;
   // preview → recording ⇄ paused → stopping → closed
   let session = null, tracker = null, phase = "preview", videoT = 0;
-  const holds = [];   // counted live: [seconds]
+  const holds = [];   // counted live: [{ seconds, note }]
+  // The type of the holds (optional): null = detect it. Chosen before or while
+  // recording; each hold takes the one chosen when it started.
+  let variant = ex.skill_variant || null;
+  const choices = [];   // [{ t (video s), variant }]
+  // your past holds, to say how steady each new one was (optional: offline, nothing)
+  let past = [];
+  api(`/api/holds?skill=${encodeURIComponent(ex.skill)}`).then((r) => { past = r.holds; }).catch(() => {});
 
   // ---- the screen ----
   const canvas = h("canvas", { class: "live-canvas" });
@@ -46,6 +57,11 @@ export async function openLive(w, ex) {
   const status = h("div", { class: "live-status" }, "Abriendo la cámara…");
   const timer = h("div", { class: "live-timer num", hidden: true });
   const chips = h("div", { class: "live-holds" });
+  const tally = h("div", { class: "live-tally num", hidden: true });
+  const modes = h("div", { class: "live-modes", role: "group", "aria-label": "Tipo" },
+    [[null, "Auto"], ...Object.entries(skill.variants).map(([v, V]) => [v, V.short || V.label])].map(([v, label]) =>
+      h("button", { class: `live-mode${v === variant ? " on" : ""}`, "data-v": v ?? "", "aria-pressed": String(v === variant),
+        onclick: () => setVariant(v) }, label)));
   const zoomBox = h("div", { class: "live-zoom", role: "group", "aria-label": "Zoom", hidden: true });
   const shutter = h("button", { class: "live-shutter", "aria-label": "Empezar vídeo", disabled: true,
     onclick: () => (phase === "preview" ? begin() : finish()) }, h("span"));
@@ -53,8 +69,8 @@ export async function openLive(w, ex) {
   const root = h("div", { class: "live", role: "dialog", "aria-label": `En directo: ${ex.name}` },
     canvas,
     h("div", { class: "live-top" }, closeBtn, recTime, h("span", { class: "live-spacer" })),
-    h("div", { class: "live-mid" }, status, timer, chips),
-    h("div", { class: "live-bottom" }, zoomBox,
+    h("div", { class: "live-mid" }, status, timer, tally, chips),
+    h("div", { class: "live-bottom" }, zoomBox, modes,
       h("div", { class: "live-controls" }, h("div", { class: "live-slot" }, pauseBtn), shutter, h("div", { class: "live-slot" }))));
   document.body.append(root);
   document.documentElement.classList.add("live-on");
@@ -75,7 +91,12 @@ export async function openLive(w, ex) {
   addEventListener("resize", resize);
 
   // ---- frames ----
-  let state = null;
+  let state = null, lastState = null;
+  const showTally = () => {
+    const n = tracker.attempts();
+    tally.hidden = !n;
+    if (n) tally.textContent = `${count(n, "intento", "intentos")} · ${count(holds.length, "aguante", "aguantes")}`;
+  };
   const onPose = (f) => {
     if (phase === "stopping" || phase === "closed") return;
     if (phase === "recording" && f.rec) {
@@ -83,6 +104,7 @@ export async function openLive(w, ex) {
       recTime.lastChild.textContent = clock(videoT);
       const r = tracker.push({ t: f.t, w: f.w, h: f.h, pts: f.pts });
       if (r) update(r);
+      if (r && r.state !== lastState) { lastState = r.state; showTally(); }
     } else if (phase !== "recording") state = f.pts ? "out" : null;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -96,18 +118,36 @@ export async function openLive(w, ex) {
     status.textContent = STATUS[r.state];
     const inHold = r.state === "hold" || (r.hold > 0 && r.counts);
     timer.hidden = !inHold && !holds.length;
-    timer.textContent = inHold ? fmt.sec(r.hold) : `Último: ${fmt.sec(holds.at(-1))}`;
+    timer.textContent = inHold ? fmt.sec(r.hold) : holds.length ? `Último: ${fmt.sec(holds.at(-1).seconds)}` : "";
     timer.classList.toggle("counts", r.counts);
     if (r.event === "start") beep(880, 150);
     if (r.event === "end") {
-      holds.push(r.ended);
-      chips.replaceChildren(...holds.map((s) => h("span", { class: "live-chip num" }, fmt.sec(s))));
+      // how it went: its lean, and its steadiness against your usual one of that type
+      const hd = r.last;
+      let note = "";
+      if (hd) {
+        const v = variantAt(choices, hd.start) || detector.classify?.([hd])[0] || skill.main;
+        const n = holdNote({ ...hd, variant: v }, past, w.date);
+        note = [n.tilt != null ? fmt.signed(n.tilt) : null, STEADY[n.steady]].filter(Boolean).join(" · ");
+      }
+      holds.push({ seconds: r.ended, note });
+      showTally();
+      chips.replaceChildren(...holds.map((x) => h("span", { class: "live-chip num" },
+        fmt.sec(x.seconds), x.note ? h("span", { class: "live-note" }, ` · ${x.note}`) : null)));
       beep(660, 120); setTimeout(() => beep(660, 120), 220);
     }
   };
 
   // Zoom choices: the widest the camera has (the ultra-wide lens, if it lets apps use
   // it) and 1×, as in the camera app. Remembered per camera.
+  const setVariant = (v) => {
+    variant = v;
+    if (recording()) choices.push({ t: videoT, variant: v });
+    for (const b of modes.children) {
+      const on = (b.dataset.v || null) === v;
+      b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on));
+    }
+  };
   const showZoom = ({ min, zoom }) => {
     const options = min < 0.95 ? [min, 1] : [];
     const pick = (z) => {
@@ -140,6 +180,7 @@ export async function openLive(w, ex) {
     try { await session.record(liveSettings().folder || DEFAULT_FOLDER); }
     catch (e) { toast(`No se pudo grabar: ${e.message}`); shutter.disabled = false; return; }
     tracker = liveTracker(detector);
+    choices.push({ t: 0, variant });
     phase = "recording";
     root.classList.add("recording");
     zoomBox.hidden = true; recTime.hidden = false; pauseBtn.hidden = false;
@@ -168,22 +209,24 @@ export async function openLive(w, ex) {
     const res = stopped || (await session?.stop().catch(() => ({}))) || {};
     session = null;
     const video = res.video || null;
-    const found = tracker.finish();
+    const found = tracker.finish(), tries = tracker.attempts();
     await cleanup(fromBack);
-    if (!found.length) {
-      toast(video ? "Ningún aguante en el vídeo (cuenta desde ~1,5 s con las piernas juntas arriba)." : "Ningún aguante.");
+    if (!found.length && !tries) {
+      toast(video ? "Ningún intento en el vídeo: ¿se te veía entero?" : "Ningún intento.");
       return;
     }
-    // the same steps as a video file (video-analysis.js): type, skeleton, thumbnail
-    const auto = ex.skill_variant ? null : detector.classify?.(found);
+    // the same steps as a video file (video-analysis.js): type, skeleton, thumbnail.
+    // The type: the one chosen when the hold started, or detected ("Auto").
+    const auto = detector.classify?.(found);
     const stem = video ? stemOf(video.name) : `directo_${w.date}_${Date.now().toString(36)}`;
     for (const [k, hd] of found.entries()) {
-      hd.variant = ex.skill_variant || auto?.[k] || skill.main;
-      hd.auto = !!auto;
+      const chosen = variantAt(choices, hd.start);
+      hd.variant = chosen || auto?.[k] || skill.main;
+      hd.auto = !chosen && !!auto;
       hd.pose = makeTrack(tracker.frames, hd.start, hd.end, { side: hd.side, duration: video?.duration ?? tracker.frames.at(-1)?.t });
       hd.thumb = video ? await videoThumb(video.uri, (hd.start + hd.end) / 2).catch(() => null) : null;
     }
-    openVideoAnalysis(w, ex, { prepared: [{ file: { name: video?.name || "En directo (sin vídeo)" }, stem, holds: found, error: null }] });
+    openVideoAnalysis(w, ex, { prepared: [{ file: { name: video?.name || "En directo (sin vídeo)" }, stem, holds: found, attempts: tries, error: null }] });
   }
 
   function quit() {

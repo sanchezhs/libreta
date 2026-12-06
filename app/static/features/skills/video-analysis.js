@@ -14,6 +14,8 @@ import { saveHolds } from "./save-holds.js";
 import { chooseVideos, nativePose, openVideo } from "./analysis/engine.js";
 
 export const stemOf = (name) => name.replace(/\.[^.]+$/, "").replace(/[^\w.-]+/g, "_").slice(0, 80);
+/** "7 intentos, 2 aguantes" */
+const tries = (n, held) => `${n === 1 ? "1 intento" : `${n} intentos`}, ${held === 1 ? "1 aguante" : `${held} aguantes`}`;
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 /** Skills that can be logged from video: each one with its type detected per hold
@@ -117,7 +119,7 @@ export function openVideoAnalysis(w, ex, { prepared = null } = {}) {
       const detector = await SKILLS[ex.skill].detector();
       for (const [i, file] of files.entries()) {
         which.textContent = n > 1 ? `Vídeo ${i + 1} de ${n} · ${file.name}` : file.name;
-        const v = { file, stem: stemOf(file.name), holds: [], error: null };
+        const v = { file, stem: stemOf(file.name), holds: [], attempts: null, error: null };
         videos.push(v);
         try {
           vid = await openVideo(file);
@@ -131,6 +133,7 @@ export function openVideoAnalysis(w, ex, { prepared = null } = {}) {
             },
           });
           v.holds = detector.detectHolds(frames);
+          v.attempts = detector.attempts?.(frames).length ?? null;   // tries, held or not
           // the type of each hold: the exercise's if it has one, else what the hold looks like
           const auto = ex.skill_variant ? null : detector.classify?.(v.holds);
           v.holds.forEach((hd, k) => { hd.variant = ex.skill_variant || auto?.[k] || SKILLS[ex.skill].main; hd.auto = !!auto; });
@@ -156,7 +159,7 @@ export function openVideoAnalysis(w, ex, { prepared = null } = {}) {
     const holds = videos.flatMap((v) => v.holds.map((hd) => Object.assign(hd, { stem: v.stem, keep: true })));
     const variantSelect = (value, label, onchange) => h("select", { "aria-label": label, onchange: (e) => onchange(e.target.value) },
       Object.entries(sk.variants).map(([v, V]) => h("option", { value: v, selected: v === value }, V.label)));
-    const saveBtn = h("button", { class: "primary", onclick: () => save(holds, saveBtn) });
+    const saveBtn = h("button", { class: "primary", onclick: () => save(holds, saveBtn, videos) });
     const update = () => {
       const k = holds.filter((hd) => hd.keep).length;
       saveBtn.textContent = k ? `Guardar ${k === 1 ? "1 serie" : `${k} series`}` : "Nada que guardar";
@@ -190,27 +193,39 @@ export function openVideoAnalysis(w, ex, { prepared = null } = {}) {
         h("span", { class: "muted small" }, v.error ? "No se pudo analizar"
           : v.holds.length ? (v.holds.length === 1 ? "1 aguante" : `${v.holds.length} aguantes`) : "Ningún aguante")) : null,
       v.error ? h("p", { class: "muted small", style: "margin:0" }, v.error.charAt(0).toUpperCase() + v.error.slice(1)) : null,
+      many && v.attempts ? h("span", { class: "muted small" }, tries(v.attempts, v.holds.length)) : null,
       v.holds.length > 1 ? videoType(v) : null,
       ...v.holds.map(row),
     ]);
+    const totalTries = videos.reduce((n, v) => n + (v.attempts || 0), 0);
     if (!holds.length) {
+      // no hold, but tries: worth keeping for the success rate
+      const keepTries = totalTries ? h("button", { class: "primary block", onclick: async (e) => {
+        e.target.disabled = true;
+        try { await saveHolds(w, ex, [], videos); }
+        catch (err) { e.target.disabled = false; toast(err instanceof OfflineError ? "Sin conexión: guardar necesita internet." : err.message); return; }
+        toast(`${tries(totalTries, 0)} guardados`);
+        await close();
+      } }, `Guardar ${totalTries === 1 ? "el intento" : `los ${totalTries} intentos`}`) : null;
       show(...sections,
+        totalTries ? h("p", { style: "margin:0" }, tries(totalTries, 0)) : null,
+        keepTries,
         h("p", { class: "muted small", style: "margin:0" }, `Un aguante cuenta desde ~1,5 s con las piernas juntas arriba. ${sk.filming}`),
         h("button", { class: "block", onclick: pick }, "Probar con otros vídeos"));
       return;
     }
     update();
-    show(h("p", { style: "margin:0" }, `${holds.length === 1 ? "1 aguante" : `${holds.length} aguantes`}${many ? ` en ${videos.length} vídeos` : " en el vídeo"}.`),
+    show(h("p", { style: "margin:0" }, `${holds.length === 1 ? "1 aguante" : `${holds.length} aguantes`}${many ? ` en ${videos.length} vídeos` : " en el vídeo"}${totalTries ? ` (${totalTries === 1 ? "1 intento" : `${totalTries} intentos`})` : ""}.`),
       h("p", { class: "muted small", style: "margin:0" }, "Desmarca los que no quieras guardar (por ejemplo, un intento que no cuenta).",
         holds.some((hd) => hd.auto) ? " El tipo (libre, pared…) se ha detectado solo: revísalo." : ""),
       ...sections,
       h("div", { class: "dlg-actions" }, h("button", { onclick: () => close() }, "Cancelar"), saveBtn));
   };
 
-  const save = async (holds, btn) => {
+  const save = async (holds, btn, videos) => {
     const keep = holds.filter((hd) => hd.keep);
     btn.disabled = true;
-    try { await saveHolds(w, ex, keep); }
+    try { await saveHolds(w, ex, keep, videos); }
     catch (e) {
       btn.disabled = false;
       toast(e instanceof OfflineError ? "Sin conexión: guardar el análisis necesita internet." : e.message);

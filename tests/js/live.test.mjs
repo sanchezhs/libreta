@@ -66,3 +66,18 @@ test("a few lost frames inside a hold don't end it", () => {
   const { out } = run(frames);
   assert.deepEqual(out.filter((o) => o?.event).map((o) => o.event), ["start", "end"]);
 });
+
+test("tries are counted, held or not; a kick-up that comes straight down is not one", () => {
+  const frames = video([[1, "up"], [1, "hand", { split: 0.15 }], [1, "up"], [0.3, "hand", { split: 0.15 }], [1, "up"], [3, "hand"], [1, "up"]]);
+  assert.deepEqual(handstand.attempts(frames).map((a) => a.start), [1, 3.3 + 1]);   // 1 s down; the 0.3 s one doesn't count
+  const { tr } = run(frames);
+  assert.equal(tr.attempts(), 2);
+  assert.equal(tr.finish().length, 1);
+});
+
+test("when a hold ends, it comes measured as the analysis measures it", () => {
+  const { out } = run(video(SESSION));
+  const ends = out.filter((o) => o?.event === "end");
+  assert.deepEqual(ends.map((o) => [o.last.start, o.last.seconds]), [[2, 2.9], [6, 1.9]]);
+  assert.ok("tilt_deg" in ends[0].last.metrics && "jitter" in ends[0].last.metrics);
+});

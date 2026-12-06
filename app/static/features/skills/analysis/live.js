@@ -9,7 +9,9 @@
 //     { t, state: "out" | "position" | "hold" | null, hold: seconds of the current hold or 0,
 //       counts: hold ≥ MIN_HOLD_S, event: "start" | "end" | null, ended: seconds of the hold just ended }
 //   tr.finish() → holds, as detectHolds(frames)
+//   tr.attempts() → tries so far (if the detector counts them: attempts(frames))
 //   tr.frames   → the kept frames
+// On "end", `last` is that hold as detectHolds() measures it (angles, steadiness).
 // "start" comes when a hold has lasted long enough to count; "end", when a counted
 // hold is over (more than LIVE_GAP frames out of it in a row).
 
@@ -31,14 +33,22 @@ export function liveTracker(detector, { fps = 10 } = {}) {
       lastIn = f.t; gap = 0;
       if (!counted && f.t - start >= minHold - 1e-6) { counted = true; event = "start"; }
     } else if (start != null && ++gap > maxGap) {
-      if (counted) { event = "end"; ended = round(lastIn - start); }
+      if (counted) {
+        event = "end"; ended = round(lastIn - start);
+        last = detector.detectHolds(frames).at(-1) || null;
+      }
       start = null; lastIn = null; gap = 0; counted = false;
     }
     const hold = start == null ? 0 : round(lastIn - start);
-    return { t: f.t, state, hold, counts: counted, event, ended };
+    return { t: f.t, state, hold, counts: counted, event, ended, ...(event === "end" ? { last } : {}) };
   }
 
-  return { push, finish: () => detector.detectHolds(frames), frames };
+  let last = null;
+  return {
+    push, frames,
+    finish: () => detector.detectHolds(frames),
+    attempts: () => detector.attempts?.(frames).length ?? null,
+  };
 }
 
 const round = (v) => Math.round(v * 10) / 10;

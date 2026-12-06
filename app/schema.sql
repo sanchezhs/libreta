@@ -95,6 +95,16 @@ CREATE INDEX IF NOT EXISTS skill_hold_date ON skill_hold(skill, date);
 -- to review it later over the video or on its own. Kept apart: lists of holds don't need it.
 CREATE TABLE IF NOT EXISTS skill_hold_pose (hold_id TEXT PRIMARY KEY REFERENCES skill_hold(id) ON DELETE CASCADE,
   data TEXT NOT NULL);
+-- Attempts at a skill in one video: every time into the position (e.g. upside down)
+-- long enough to be a try, held or not, and how many became holds. Success rate.
+CREATE TABLE IF NOT EXISTS skill_attempts (
+    skill    TEXT NOT NULL,
+    video    TEXT NOT NULL,
+    date     TEXT NOT NULL,                -- YYYY-MM-DD
+    attempts INTEGER NOT NULL,
+    holds    INTEGER NOT NULL,
+    PRIMARY KEY (skill, video)
+);
 
 -- A set logged from a video has the id "v:<workout prefix>:<hold id>". When the last
 -- such set of a hold goes (the set deleted, or its whole workout), the hold goes too

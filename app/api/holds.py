@@ -48,8 +48,18 @@ class SkillHoldIn(BaseModel):
     pose: PoseTrackIn | None = None        # omitted: an existing pose is kept
 
 
+class SkillAttemptsIn(BaseModel):
+    """One video's tries at a skill: attempts (held or not) and how many were kept as holds."""
+    skill: Slug
+    video: str = Field(min_length=1, max_length=120)
+    date: str
+    attempts: int = Field(ge=0, le=10000)
+    holds: int = Field(ge=0, le=10000)
+
+
 class SkillHoldsIn(BaseModel):
     holds: list[SkillHoldIn] = Field(max_length=5000)
+    attempts: list[SkillAttemptsIn] = Field(default_factory=list, max_length=1000)
 
 
 HOLD_COLS = ("id", "date", "skill", "variant", "seconds", "video", "start_s", "end_s", "metrics")
@@ -71,7 +81,11 @@ def list_holds(skill: str | None = None, video: str | None = None, conn=Depends(
     if where:
         sql += " WHERE " + " AND ".join(where)
     rows = conn.execute(sql + " ORDER BY h.date, h.video, h.start_s", args).fetchall()
-    return {"holds": [{**_hold(r), "has_pose": bool(r["has_pose"])} for r in rows]}
+    awhere = " WHERE " + " AND ".join(w.removeprefix("h.") for w in where) if where else ""
+    attempts = conn.execute(f"SELECT skill, video, date, attempts, holds FROM skill_attempts{awhere} ORDER BY date, video",
+                            args).fetchall()
+    return {"holds": [{**_hold(r), "has_pose": bool(r["has_pose"])} for r in rows],
+            "attempts": [dict(r) for r in attempts]}
 
 
 @router.get("/api/holds/{hold_id:path}")
@@ -100,7 +114,12 @@ def patch_hold(hold_id: str, body: HoldPatch, conn=Depends(get_conn)):
 @router.post("/api/holds")
 def save_holds(body: SkillHoldsIn, conn=Depends(get_conn)):
     """Insert or update holds by id (re-importing the same analysis is harmless)."""
-    rows = []
+    rows, tries = [], []
+    for a in body.attempts:
+        try:
+            tries.append((a.skill, a.video, logic.parse_date(a.date).isoformat(), a.attempts, a.holds))
+        except ValueError:
+            raise HTTPException(422, f"Fecha no válida en los intentos de {a.video}: {a.date}")
     for hd in body.holds:
         try:
             day = logic.parse_date(hd.date).isoformat()
@@ -117,4 +136,9 @@ def save_holds(body: SkillHoldsIn, conn=Depends(get_conn)):
             "INSERT INTO skill_hold_pose(hold_id, data) VALUES (?, ?) "
             "ON CONFLICT(hold_id) DO UPDATE SET data = excluded.data",
             [(hd.id, hd.pose.model_dump_json()) for hd in body.holds if hd.pose])
+        # analysing the same video again replaces its count
+        conn.executemany(
+            "INSERT INTO skill_attempts(skill, video, date, attempts, holds) VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT(skill, video) DO UPDATE SET date = excluded.date, attempts = excluded.attempts, holds = excluded.holds",
+            tries)
     return {"ok": True, "saved": len(rows)}

@@ -3,7 +3,10 @@
 // and becomes one set of the exercise (seconds). Ids come from the video and the
 // second the hold starts, so analysing the same video again updates, not duplicates.
 //
-//   await saveHolds(w, ex, holds)   holds: [{ stem, start, end, seconds, variant, metrics, pose }]
+//   await saveHolds(w, ex, holds, tries)
+//     holds: [{ stem, start, end, seconds, variant, metrics, pose }]
+//     tries: [{ stem, attempts }] per video (optional): its tries, held or not; the
+//            holds count of each is how many of `holds` come from it
 // Throws (OfflineError without connection) before touching the sets if the server
 // didn't take the holds.
 import { isFilled } from "../../core/format.js";
@@ -12,14 +15,19 @@ import { flush, queueDel, queuePut } from "../../data/offline.js";
 
 export const holdId = (hd) => `${hd.stem}#${hd.start.toFixed(1)}`;
 
-export async function saveHolds(w, ex, holds) {
-  // in batches: each hold carries its skeleton (~45 KB)
-  for (let i = 0; i < holds.length; i += 10) {
-    await api("/api/holds", { method: "POST", body: { holds: holds.slice(i, i + 10).map((hd) => ({
+export async function saveHolds(w, ex, holds, tries = []) {
+  const attempts = tries.filter((v) => v.attempts != null).map((v) => ({
+    skill: ex.skill, video: v.stem, date: w.date, attempts: v.attempts,
+    holds: holds.filter((hd) => hd.stem === v.stem).length,
+  }));
+  // in batches: each hold carries its skeleton (~45 KB); the tries go with the first
+  for (let i = 0; i < Math.max(holds.length, attempts.length ? 1 : 0); i += 10) {
+    await api("/api/holds", { method: "POST", body: { attempts: i ? [] : attempts, holds: holds.slice(i, i + 10).map((hd) => ({
       id: holdId(hd), date: w.date, skill: ex.skill, variant: hd.variant,
       seconds: hd.seconds, video: hd.stem, start_s: hd.start, end_s: hd.end, metrics: hd.metrics, pose: hd.pose,
     })) } });
   }
+  if (!holds.length) return;
   // One set per hold; empty rows of this exercise go away.
   for (const s of ex.sets.filter((s) => !isFilled(s))) queueDel(s.id);
   const filled = ex.sets.filter(isFilled);

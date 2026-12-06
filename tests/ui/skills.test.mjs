@@ -111,7 +111,10 @@ test("live: Empezar records, holds are counted as they happen, Terminar saves th
   assert.equal(mid.status, "Aguantando");
   assert.equal(mid.timer, "1,9 s");
   const end = await emit(frames.filter((f) => f.t >= 4));
-  assert.deepEqual(end.chips, ["2,9 s", "1,9 s"]);
+  // each hold with how it went: its lean (0°: the test body is straight up); no
+  // steadiness yet, there is no history of this type to compare with
+  assert.deepEqual(end.chips, ["2,9 s · 0°", "1,9 s · 0°"]);
+  assert.equal(await app.eval(`return document.querySelector(".live-tally").textContent`), "2 intentos · 2 aguantes");
 
   await app.tap(".live-shutter");
   await app.waitFor(`return /2 aguantes/.test(document.getElementById("sheet")?.textContent || "")`);
@@ -121,6 +124,8 @@ test("live: Empezar records, holds are counted as they happen, Terminar saves th
   const { holds } = await (await fetch(`${app.base}/api/holds?video=libreta_20261206_120000`)).json();
   // the same holds as the video analysis of these frames (2-4.9 s, 6-7.9 s)
   assert.deepEqual(holds.map((hd) => [hd.start_s, hd.seconds, hd.has_pose]), [[2, 2.9, true], [6, 1.9, true]]);
+  const { attempts } = await (await fetch(`${app.base}/api/holds?video=libreta_20261206_120000`)).json();
+  assert.deepEqual(attempts.map((a) => [a.attempts, a.holds]), [[2, 2]]);
   const ex = (await app.serverWorkout(wid)).exercises.find((e) => e.name === "Plancha");
   assert.equal(ex.sets.length, 3);   // the hold from the file test, and these two
   const keep = (await app.calls("KeepAwake")).map((c) => c.method);
@@ -215,4 +220,42 @@ test("Ajustes: the live camera and its quality", { skip: !canRun }, async () => 
   assert.ok(!(await app.exists("Cambiar cámara")));
   await app.eval(`history.back(); return true`);
   await app.waitFor(`return !document.querySelector(".live")`);
+});
+
+test("live: the type can be chosen, before or while recording, for the holds that follow", { skip: !canRun }, async () => {
+  await app.open(`#/w/${wid}`);
+  await app.idle();
+  await liveMock();
+  await app.eval(`window.__mock.Pose.stopLive = () => ({ video: { uri: "content://media/video/8", name: "libreta_20261206_130000.mp4", duration: 9 } }); return true`);
+  await app.tap("En directo");
+  await app.waitFor(`return !document.querySelector(".live-shutter")?.disabled`);
+  const on = () => app.eval(`return document.querySelector(".live-mode.on").textContent`);
+  assert.equal(await on(), "Auto");                    // optional: detected unless chosen
+  await app.tap(".live-mode[data-v='wall_chest']");
+  assert.equal(await on(), "Pared");
+  await app.tap(".live-shutter");
+  await app.waitFor(`return document.querySelector(".live-shutter").getAttribute("aria-label") === "Terminar vídeo"`);
+  const frames = video(SESSION, 30);
+  await emit(frames.filter((f) => f.t < 5.5));          // the first hold, at the wall
+  await app.tap(".live-mode[data-v='free']");            // then away from it
+  await emit(frames.filter((f) => f.t >= 5.5));
+  await app.tap(".live-shutter");
+  await app.waitFor(`return /2 aguantes/.test(document.getElementById("sheet")?.textContent || "")`);
+  await app.tap("Guardar 2 series");
+  await app.waitFor(`return !document.getElementById("sheet").open`);
+  const { holds } = await (await fetch(`${app.base}/api/holds?video=libreta_20261206_130000`)).json();
+  assert.deepEqual(holds.map((hd) => hd.variant), ["wall_chest", "free"]);
+});
+
+test("Progreso: the skill's success rate, from the tries saved with each video", { skip: !canRun }, async () => {
+  // a video with tries and no hold counts too
+  await fetch(`${app.base}/api/holds`, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ holds: [], attempts: [{ skill: "handstand", video: "fallos", date: new Date().toISOString().slice(0, 10), attempts: 4, holds: 0 }] }) });
+  await app.open("#/progreso");
+  await app.idle();
+  await app.tap("Pino");   // its section
+  const tile = await app.eval(`const t = [...document.querySelectorAll(".tile")].find((x) => x.firstChild.textContent === "Éxito");
+    return t && [...t.children].map((c) => c.textContent)`);
+  // the file (1 of 1), the two live videos (2 of 2 each) and this one (0 of 4)
+  assert.deepEqual(tile, ["Éxito", "56 %", "5 de 9 intentos"]);
 });

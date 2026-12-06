@@ -14,6 +14,8 @@ const HOLD_GAP = 3;
 export const MIN_HOLD_S = MIN_HOLD_FRAMES / FPS;
 /** Frames of a hold that may fail in a row without ending it (live counter). */
 export const LIVE_GAP = HOLD_GAP;
+/** Upside down for at least this long (s) is a try, held or not. */
+export const MIN_ATTEMPT_S = 0.5;
 
 /** Upside down: hips clearly above the shoulders, ankles (if seen) above the hips. */
 function inverted(f) {
@@ -119,6 +121,16 @@ export function detectHolds(frames) {
     });
   }
   return holds;
+}
+
+/**
+ * The tries in the frames: every time upside down for MIN_ATTEMPT_S or more (a kick-up
+ * that comes straight down doesn't count). [{ start, end }]. Each hold is inside one.
+ */
+export function attempts(frames) {
+  return runs(frames, inverted, SEGMENT_GAP)
+    .filter(([a, b]) => frames[b].t - frames[a].t >= MIN_ATTEMPT_S - 1e-6)
+    .map(([a, b]) => ({ start: frames[a].t, end: frames[b].t }));
 }
 
 /**
