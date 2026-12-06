@@ -41,7 +41,7 @@ const info = {
   version_name: meta.versionName,
   size: statSync(apk).size,
   sha256: createHash("sha256").update(bytes).digest("hex"),
-  published: new Date().toISOString().slice(0, 19),
+  published: new Date().toISOString().slice(0, 19) + "Z",   // UTC
 };
 
 // Copied under temporary names, then renamed: the app never sees a half-copied APK,
