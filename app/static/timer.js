@@ -14,13 +14,18 @@ const KEY = "libreta.timer.v1";
 const NOTIFY_IDS = [7001, 7002, 7003, 7004];   // one per target; only one timer runs at a time
 const COUNTDOWN = 3;
 
+// Android app: notify when a target is reached with the screen off (Ajustes; on by default).
+const NKEY = "libreta.timer.notify";
+export const timerNotify = () => { try { return localStorage.getItem(NKEY) !== "0"; } catch { return true; } };
+export const setTimerNotify = (on) => { try { localStorage.setItem(NKEY, on ? "1" : "0"); } catch {} };
+
 export const runningTimer = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
 const keep = (t) => { try { localStorage.setItem(KEY, JSON.stringify(t)); } catch {} };
 const forget = () => { try { localStorage.removeItem(KEY); } catch {} };
 
 // ---------- sound, vibration, screen ----------
 let audio = null;
-function beep(freq = 880, ms = 180) {
+export function beep(freq = 880, ms = 180) {
   try {
     audio ||= new (window.AudioContext || window.webkitAudioContext)();
     if (audio.state === "suspended") audio.resume();
@@ -139,7 +144,7 @@ export function openTimer({ name, setNo, targets = [], targetText, prev, resume,
   // targets still ahead become notifications; back in the app, the beep takes over.
   const stopBg = onBackground((away) => {
     if (!away) { cancelNotify(NOTIFY_IDS); return; }
-    if (phase === "ready" || start == null) return;
+    if (phase === "ready" || start == null || !timerNotify()) return;
     notifyAt(targets.slice(reached, reached + NOTIFY_IDS.length).map((secs, i) => {
       const last = reached + i === targets.length - 1;
       return { id: NOTIFY_IDS[i], at: start + secs * 1000,

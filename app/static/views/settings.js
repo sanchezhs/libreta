@@ -1,10 +1,69 @@
-// Ajustes (gear in the top bar, or the bottom of Rutina): theme, deload weeks and, in
-// the Android app, the server's address.
+// Ajustes (gear in the top bar, or the bottom of Rutina): theme, rest between sets,
+// deload weeks and, in the Android app, notifications and the server's address.
+// Rest, notifications and server are kept on this device; the rest, on the server.
 import { h } from "../dom.js";
 import { toast } from "../ui.js";
 import { api } from "../api.js";
 import { getTheme, setTheme } from "../theme.js";
 import { DEFAULT_SERVER, isNative, serverUrl, setServerUrl } from "../native.js";
+import { REST_CHOICES, restSettings, setRestSettings } from "../rest.js";
+import { reminderSettings, setReminderSettings } from "../reminder.js";
+import { setTimerNotify, timerNotify } from "../timer.js";
+import { fmtDur } from "../format.js";
+
+const intro = (title, text) => h("div", {}, h("h2", {}, title), h("p", { class: "muted small", style: "margin:4px 0 0" }, text));
+const check = (label, on, onchange, hint) => {
+  const box = h("input", { type: "checkbox", checked: on });
+  box.addEventListener("change", () => onchange(box.checked, box));
+  return h("div", { class: "stack", style: "gap:2px" },
+    h("label", { class: "check" }, box, label),
+    hint ? h("span", { class: "muted small", style: "padding-left:28px" }, hint) : null);
+};
+
+// Optional rest countdown between sets (rest.js). Off by default.
+function restCard() {
+  const s = restSettings();
+  const sel = h("select", {}, [[0, "Desactivado"], ...REST_CHOICES.map((x) => [x, fmtDur(x)])]
+    .map(([v, t]) => h("option", { value: v, selected: v === s.secs }, t)));
+  const more = h("div", { class: "stack", style: "gap:10px" },
+    check("Empezar solo al apuntar una serie", s.auto, (on) => setRestSettings({ auto: on }),
+      "Si no, se empieza a mano desde el entreno."),
+    isNative ? check("Avisar al terminar con el móvil bloqueado", s.notify, (on) => setRestSettings({ notify: on })) : null);
+  more.hidden = !s.secs;
+  sel.addEventListener("change", () => {
+    setRestSettings({ secs: Number(sel.value) });
+    more.hidden = !Number(sel.value);
+    toast("Guardado");
+  });
+  return h("section", { class: "card" },
+    intro("Descanso entre series", "Una cuenta atrás encima de las pestañas. Opcional: puedes alargarla, saltarla o ignorarla. Se guarda en este dispositivo."),
+    h("label", { class: "field" }, "Duración", sel),
+    more);
+}
+
+// Android app only: every notification can be turned off.
+function notificationsCard() {
+  const r = reminderSettings();
+  const time = h("input", { type: "time", value: r.time, "aria-label": "Hora del recordatorio", style: "max-width:140px" });
+  const timeRow = h("label", { class: "field", style: "padding-left:28px" }, "Hora", time);
+  timeRow.hidden = !r.on;
+  const denied = () => toast("Libreta no puede avisar: permite sus notificaciones en los ajustes del móvil");
+  time.addEventListener("change", async () => {
+    if (!time.value) return;
+    if (await setReminderSettings({ time: time.value })) toast(`Te lo recordaré a las ${time.value}`); else denied();
+  });
+  return h("section", { class: "card" },
+    intro("Notificaciones", "Avisos de la app aunque esté cerrada o el móvil bloqueado."),
+    check("Recordatorio del entreno del día", r.on, async (on, box) => {
+      timeRow.hidden = !on;
+      const ok = await setReminderSettings({ on });
+      if (on && !ok) { denied(); box.checked = false; timeRow.hidden = true; await setReminderSettings({ on: false }); return; }
+      toast(on ? `Te lo recordaré a las ${time.value}, los días que toque entrenar` : "Recordatorio desactivado");
+    }, "Los días con entreno en la rutina; no si ya has entrenado o lo marcaste como descanso."),
+    timeRow,
+    check("Objetivo del cronómetro cumplido", timerNotify(), (on) => setTimerNotify(on),
+      "En los ejercicios de tiempo, si el móvil está bloqueado."));
+}
 
 // The Android app only: the server it talks to. Shown even when the server can't be
 // reached, since a wrong address is the likely reason.
@@ -55,6 +114,8 @@ export async function renderSettings() {
         h("h2", {}, "Tema"),
         h("p", { class: "muted small", style: "margin:4px 0 0" }, "Automático sigue el modo claro u oscuro del móvil. Se guarda en este dispositivo.")),
       themeSeg),
+    restCard(),
+    isNative ? notificationsCard() : null,
     isNative ? serverCard() : null,
     s && h("section", { class: "card" },
       h("div", {},

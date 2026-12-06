@@ -6,6 +6,7 @@ import { fmtDate, fmtKg, fmtSet, isFilled, parseISO, todayISO, unitOf } from "..
 import { api, uuid } from "../api.js";
 import { dropDraft, flush, getPlan, isQueued, openDrafts, putDraft, queueFinish, queueStart } from "../offline.js";
 import { sparkline } from "../charts.js";
+import { updateReminders } from "../reminder.js";
 
 const LETTERS = ["L", "M", "X", "J", "V", "S", "D"];
 const STATUS_TEXT = {
@@ -53,6 +54,7 @@ export async function renderHome() {
     data.due = { kind: "done", next: null };
   }
   data.stale = data.stale.filter((s) => !isQueued(`finish:${s.id}`));
+  updateReminders(data, plan);   // the Android app's daily reminder, if turned on
   const out = [];
 
   out.push(h("div", { class: "row between" },

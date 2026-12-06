@@ -7,6 +7,7 @@ import { fmtDay, fmtDur, fmtKg, fmtSets, isFilled, parseDur, parseNum, parseTarg
 import { api, OfflineError, uuid } from "../api.js";
 import { flush, getDraft, putDraft, queueDel, queuePut } from "../offline.js";
 import { openTimer } from "../timer.js";
+import { autoRest } from "../rest.js";
 import { SKILLS } from "../skills.js";
 
 /** The skill variant of a video set ({ label, short }), if any. */
@@ -125,6 +126,11 @@ export function exerciseCard(w, ex, timers) {
     };
     reps.addEventListener("input", onChange);
     kg.addEventListener("input", onChange);
+    // Logging the latest set (typed and left the field) starts the rest, if wanted.
+    // Correcting an earlier set doesn't.
+    const logged = () => { if (w.status === "open" && isFilled(s) && ex.sets.at(-1) === s) autoRest(ex.name); };
+    reps.addEventListener("change", logged);
+    kg.addEventListener("change", logged);
     // "90" typed becomes "1:30" when you leave the field, so you see what was understood.
     if (timed) reps.addEventListener("blur", () => { if (s.seconds != null) reps.value = fmtDur(s.seconds); });
     reps.addEventListener("keydown", (e) => { if (e.key === "Enter") kg.focus(); });
@@ -144,6 +150,7 @@ export function exerciseCard(w, ex, timers) {
           reps.value = fmtDur(secs);
           save(s); showTrend();
           toast(`${fmtDur(secs)} guardado en la serie ${ex.sets.indexOf(s) + 1}`);
+          if (w.status === "open") autoRest(ex.name);
         },
       });
     };
@@ -204,6 +211,10 @@ export function exerciseCard(w, ex, timers) {
       };
       ex.sets.push(s);
       save(s);
+      // "+ Serie" with values copied from the last one is how most sets get logged.
+      // Not for timed ones: there it comes before the hold, and saving the stopwatch
+      // starts the rest instead.
+      if (w.status === "open" && !timed && isFilled(s)) autoRest(ex.name);
       // A timed set starts empty-handed only if there is nothing to copy; the
       // keyboard doesn't pop up for it, since you may want the stopwatch instead.
       addRow(s, !timed && s.reps == null);

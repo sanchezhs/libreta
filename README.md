@@ -36,10 +36,16 @@ Ajustes → Servidor. Its default comes from `mobile/server.txt` (one line, e.g.
 `https://host:8090`; not in git), read when building. What it adds over the
 PWA, all in `app/static/native.js` (no-ops in the browser):
 
-- the stopwatch's targets fire as exact notifications when the screen is off or the
-  app is in the background (scheduled on pause, cancelled on resume);
+- the stopwatch's targets and the end of the rest fire as exact notifications when the
+  screen is off or the app is in the background (scheduled on pause, cancelled on resume);
+- a daily reminder of the day's workout ("Hoy toca Torso A"), the next 14 days scheduled
+  ahead from the week and the routine, refreshed on every visit to Inicio;
 - native keep-awake and vibration;
 - the last answer to each screen kept in localStorage, in place of the service worker.
+
+Every notification can be turned off in Ajustes → Notificaciones; the reminder is off
+by default. The rest timer (Ajustes → Descanso, off by default) works in the PWA too,
+without the notification.
 
 The server must allow the app's origin (CORS for `https://localhost`, in `app/main.py`).
 
@@ -70,6 +76,8 @@ app/
     offline.js                 save queue, local copy of open workouts, save status icon
     charts.js, timer.js, theme.js
     native.js                  Android app features (notifications, haptics, server address)
+    rest.js                    optional rest between sets: the bar above the tabs
+    reminder.js                Android app: daily reminder of the day's workout
     skills.js                  static skills measured from video (Pino and its types)
     views/                     one file per screen (a route): home, workout, progress,
                                history, routine, settings, review

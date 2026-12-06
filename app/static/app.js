@@ -4,6 +4,7 @@ import { flush, initQueue } from "./offline.js";
 import * as nav from "./nav.js";
 import { applyTheme } from "./theme.js";
 import { initNative, isNative } from "./native.js";
+import { initRest, showRestIdle } from "./rest.js";
 import { renderHome } from "./views/home.js";
 import { renderWorkout } from "./views/workout.js";
 import { renderHistory, renderExercise } from "./views/history.js";
@@ -66,10 +67,11 @@ async function route() {
   // can finish loading after you have already moved on. It must not replace the
   // current one: its inputs would write sets into the workout you just left.
   if (seq !== routeSeq) return;
+  showRestIdle(false);   // only the workout screen offers to start a rest
   try {
     const nodes = await render(hash.match(re));
     if (seq !== routeSeq) return;
-    view.replaceChildren(...[nodes].flat().filter((n) => n != null && n !== false));
+    view.replaceChildren(...[nodes].flat());
   } catch (e) {
     if (seq !== routeSeq) return;
     view.replaceChildren(h("div", { class: "card" },
@@ -96,6 +98,7 @@ window.addEventListener("unhandledrejection", (e) => {
 // Offline support. Service workers only run on https:// or localhost. The Android
 // app doesn't need one: its files are inside the APK.
 initNative();
+initRest();
 if ("serviceWorker" in navigator && window.isSecureContext && !isNative) {
   navigator.serviceWorker.register("/sw.js").catch(() => {});
   // A new version took over while the app was open: this page still runs the old

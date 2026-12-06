@@ -1,10 +1,12 @@
 import * as nav from "../nav.js";
 import { h } from "../dom.js";
 import { confirmDialog, sheet, toast } from "../ui.js";
-import { fmtDate, fmtDur, isFilled } from "../format.js";
+import { fmtDate, fmtDur, isFilled, todayISO } from "../format.js";
 import { api, OfflineError, uuid } from "../api.js";
 import { dropDraft, flush, getDraft, pendingOps, putDraft, queueFinish, queuePut } from "../offline.js";
 import { runningTimer } from "../timer.js";
+import { showRestIdle } from "../rest.js";
+import { reminderDone } from "../reminder.js";
 import { comparable, compareSets, exerciseCard, refSet } from "../components/exercise-card.js";
 
 export async function renderWorkout(wid) {
@@ -20,6 +22,7 @@ export async function renderWorkout(wid) {
     mergePending(w);
   }
   const root = h("div", { class: "stack", style: "gap:16px" });
+  if (w.date === todayISO()) reminderDone();   // already training today: no reminder
 
   const header = h("section", { class: "card" },
     h("div", { class: "row between" },
@@ -48,6 +51,7 @@ export async function renderWorkout(wid) {
   if (t?.workout_id === wid && timers.has(t.set_id)) setTimeout(() => timers.get(t.set_id)({ start: t.start }));
 
   root.append(h("button", { class: "block", onclick: () => addExercise(w) }, "+ Añadir ejercicio"));
+  showRestIdle(w.status === "open");   // the rest bar offers "Empezar" here (if turned on)
 
   if (w.status === "open") {
     root.append(h("button", {

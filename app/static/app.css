@@ -334,6 +334,20 @@ button.ex-menu { font-size: 1.3rem; line-height: 1; color: var(--text-2); margin
 .timer-clock.reached { color: var(--good); }
 .timer-status { text-align: center; color: var(--text-2); min-height: 1.4em; }
 
+/* rest between sets (rest.js): a bar above the tabs, on any screen while it runs */
+.rest-bar { position: fixed; left: 0; right: 0; z-index: 5; bottom: 0;   /* raised to the tabs' height by rest.js */
+  display: flex; align-items: center; gap: 4px; padding: 4px 8px 4px 16px; min-height: 52px; overflow: hidden;
+  background: var(--surface); border-top: 1px solid var(--border); }
+.rest-bar button { min-height: 44px; flex: none; }
+.rest-label { flex: 1 1 auto; font-weight: 600; }
+.rest-clock { font-size: 1.35rem; font-weight: 600; margin-right: 4px; }
+.rest-progress { position: absolute; left: 0; top: 0; height: 3px; background: var(--accent); transition: width .25s linear; }
+.rest-bar.done { background: var(--accent-soft); }
+.rest-bar.done .rest-label { color: var(--good); }
+body.has-rest { padding-bottom: calc(116px + env(safe-area-inset-bottom)); }
+body.has-rest .toast { bottom: 136px; }
+@media (prefers-reduced-motion: reduce) { .rest-progress { transition: none; } }
+
 /* ---------- Analizar vídeos (sheet) ---------- */
 .vid-progress { width: 100%; height: 8px; accent-color: var(--accent); }
 .vid-hold { display: grid; grid-template-columns: auto 56px minmax(0, 1fr); gap: 10px; align-items: center;

@@ -33,26 +33,31 @@ async function canNotify(n) {
   return display === "granted";
 }
 
-/** Schedule alerts: [{ id, at (ms timestamp), title, body }]. Past ones are skipped. */
+/** Schedule alerts: [{ id, at (ms timestamp), title, body, channel? }]. Past ones are
+ *  skipped. Returns false if notifications aren't allowed (or this isn't the app). */
 export async function notifyAt(alerts) {
   const n = plugin("LocalNotifications");
-  if (!n) return;
+  if (!n) return false;
   try {
-    if (!(await canNotify(n))) return;
+    if (!(await canNotify(n))) return false;
     const now = Date.now();
     const list = alerts.filter((a) => a.at > now + 500).map((a) => ({
       id: a.id, title: a.title, body: a.body,
       schedule: { at: new Date(a.at), allowWhileIdle: true },
-      channelId: "timer",
+      channelId: a.channel || "timer",
     }));
     if (list.length) await n.schedule({ notifications: list });
-  } catch {}
+    return true;
+  } catch { return false; }
 }
 
+/** Cancel these alerts: the scheduled ones, and any already in the notification shade
+ *  (back in the app, "target reached" or "rest over" no longer has anything to say). */
 export async function cancelNotify(ids) {
   const n = plugin("LocalNotifications");
   if (!n || !ids.length) return;
   try { await n.cancel({ notifications: ids.map((id) => ({ id })) }); } catch {}
+  try { await n.removeDeliveredNotifications({ notifications: ids.map((id) => ({ id, title: "", body: "" })) }); } catch {}
 }
 
 async function setupChannel() {
@@ -60,8 +65,12 @@ async function setupChannel() {
   if (!n) return;
   try {
     await n.createChannel({
-      id: "timer", name: "Cronómetro", description: "Objetivo de tiempo cumplido",
+      id: "timer", name: "Cronómetro y descanso", description: "Objetivo de tiempo cumplido, fin del descanso",
       importance: 5, visibility: 1, vibration: true,
+    });
+    await n.createChannel({
+      id: "reminder", name: "Recordatorio de entreno", description: "Qué entreno toca hoy",
+      importance: 4, visibility: 1, vibration: true,
     });
   } catch {}
 }
