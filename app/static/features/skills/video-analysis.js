@@ -6,11 +6,11 @@
 import * as nav from "../../core/nav.js";
 import { h } from "../../core/dom.js";
 import { sheet, toast } from "../../ui/overlays.js";
-import { isFilled } from "../../core/format.js";
 import { api, OfflineError } from "../../data/api.js";
-import { flush, getDraft, putDraft, queueDel, queuePut } from "../../data/offline.js";
+import { getDraft, putDraft } from "../../data/offline.js";
 import { SKILLS, fmt, variantName } from "./skills.js";
 import { makeTrack } from "./analysis/pose.js";
+import { saveHolds } from "./save-holds.js";
 import { chooseVideos, nativePose, openVideo } from "./analysis/engine.js";
 
 const stemOf = (name) => name.replace(/\.[^.]+$/, "").replace(/[^\w.-]+/g, "_").slice(0, 80);
@@ -204,33 +204,13 @@ export function openVideoAnalysis(w, ex) {
 
   const save = async (holds, btn) => {
     const keep = holds.filter((hd) => hd.keep);
-    const holdId = (hd) => `${hd.stem}#${hd.start.toFixed(1)}`;
     btn.disabled = true;
-    try {
-      // in batches: each hold carries its skeleton (~45 KB)
-      for (let i = 0; i < keep.length; i += 10) {
-        await api("/api/holds", { method: "POST", body: { holds: keep.slice(i, i + 10).map((hd) => ({
-          id: holdId(hd), date: w.date, skill: ex.skill, variant: hd.variant,
-          seconds: hd.seconds, video: hd.stem, start_s: hd.start, end_s: hd.end, metrics: hd.metrics, pose: hd.pose,
-        })) } });
-      }
-    } catch (e) {
+    try { await saveHolds(w, ex, keep); }
+    catch (e) {
       btn.disabled = false;
       toast(e instanceof OfflineError ? "Sin conexión: guardar el análisis necesita internet." : e.message);
       return;
     }
-    // Sets: one per hold, with an id derived from the video and the second it starts, so
-    // analysing the same video again updates them. Empty rows of this exercise go away.
-    for (const s of ex.sets.filter((s) => !isFilled(s))) queueDel(s.id);
-    const filled = ex.sets.filter(isFilled);
-    let pos = Math.max(-1, ...filled.map((s) => s.position));
-    for (const hd of keep) {
-      const id = `v:${w.id.slice(0, 8)}:${holdId(hd)}`;
-      const prev = filled.find((s) => s.id === id);
-      queuePut(id, { workout_id: w.id, exercise_id: ex.id, position: prev ? prev.position : ++pos,
-        reps: null, seconds: Math.round(hd.seconds), weight_kg: prev?.weight_kg ?? null });
-    }
-    await flush();
     toast(`${keep.length === 1 ? "1 serie guardada" : `${keep.length} series guardadas`} desde ${new Set(keep.map((hd) => hd.stem)).size > 1 ? "los vídeos" : "el vídeo"}`);
     await close();
     nav.refresh();

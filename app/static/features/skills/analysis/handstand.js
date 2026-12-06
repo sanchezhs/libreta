@@ -10,6 +10,10 @@ const MIN_SEGMENT_S = 1.5;   // upside down for less than this: an attempt, not 
 const MIN_HOLD_FRAMES = 15;  // ~1.5 s with the legs together
 const SEGMENT_GAP = Math.round(0.6 * FPS);
 const HOLD_GAP = 3;
+/** Shortest hold that counts (s), for the live counter (analysis/live.js). */
+export const MIN_HOLD_S = MIN_HOLD_FRAMES / FPS;
+/** Frames of a hold that may fail in a row without ending it (live counter). */
+export const LIVE_GAP = HOLD_GAP;
 
 /** Upside down: hips clearly above the shoulders, ankles (if seen) above the hips. */
 function inverted(f) {
@@ -23,6 +27,17 @@ function holding(f) {
   const sh = mid(f, L.shoulder), hp = mid(f, L.hip), an = mid(f, L.ankle);
   const sep = dist(pt(f, 27), pt(f, 28)) / dist(sh, hp);
   return sep < 0.6 && an[1] < hp[1] && angle(sh, hp, an) > 140;
+}
+
+/**
+ * Where one frame is, for the live counter: "hold" (upside down, legs together, body
+ * straight), "position" (upside down, not yet straight: the kick-up, the way down),
+ * "out", or null (no pose). The same rules detectHolds() uses.
+ */
+export function liveState(f) {
+  if (!f.pts) return null;
+  if (!inverted(f)) return "out";
+  return holding(f) ? "hold" : "position";
 }
 
 /**
