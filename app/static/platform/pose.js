@@ -40,3 +40,21 @@ export async function videoThumb(uri, t, size = 160) {
   const { url } = await pose().thumb({ uri, t, size });
   return url;
 }
+
+/**
+ * The camera, live, under the page (which must let it show through: see
+ * html.live-on in app.css). onPose({ t, w, h, pts, rec, mirrored }) for each frame;
+ * onStopped({ video? }) if the app goes to the background (the video is finished).
+ * Resolves when the preview runs: { record(), stop() → { video?: { uri, name, duration } } }.
+ * Rejects with code "PERMISSION" without the camera permission.
+ */
+export async function startLive({ lens = "back" } = {}, { onPose, onStopped } = {}) {
+  const p = pose();
+  const subs = await Promise.all([p.addListener("pose", (f) => onPose?.(f)), p.addListener("stopped", (r) => { off(); onStopped?.(r); })]);
+  const off = () => subs.splice(0).forEach((s) => s.remove());
+  try { await p.startLive({ lens }); } catch (e) { off(); throw e; }
+  return {
+    record: () => p.record(),
+    async stop() { try { return await p.stopLive(); } finally { off(); } },
+  };
+}

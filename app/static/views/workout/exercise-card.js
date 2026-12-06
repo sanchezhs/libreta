@@ -12,6 +12,7 @@ import { flush, getDraft, putDraft, queueDel, queuePut } from "../../data/offlin
 import { openTimer } from "../../features/stopwatch/stopwatch.js";
 import { autoRest } from "../../features/rest/rest.js";
 import { SKILLS } from "../../features/skills/skills.js";
+import { nativePose } from "../../features/skills/analysis/engine.js";
 import { beatsLastBest, comparable, compareSets, refSet } from "../../features/records/logic.js";
 import { changingField, nextValues, step } from "../../features/sets/logic.js";
 import { openQuickAdd } from "../../features/sets/quick-add.js";
@@ -270,8 +271,14 @@ export function exerciseCard(w, ex, { timers, weightStep = 2.5, done = false, on
     onclick: async () => (await import("../../features/skills/video-analysis.js")).openVideoAnalysis(w, ex),
   }, fromVideo ? "Analizar vídeos" : "Registrar con vídeo") : null;
   if (fromVideo) addBtn.className = "ghost block";
+  // In the app: count the holds live with the camera (and record the video)
+  const liveBtn = fromVideo && nativePose() ? h("button", {
+    class: "primary block",
+    onclick: async () => (await import("../../features/skills/live-session.js")).openLive(w, ex),
+  }, "En directo") : null;
+  const videoRow = liveBtn ? h("div", { class: "video-row" }, liveBtn, videoBtn) : videoBtn;
 
-  card.append(labels, list, ...(fromVideo ? [videoBtn, addRowBtns] : [addRowBtns, videoBtn].filter(Boolean)));
+  card.append(labels, list, ...(fromVideo ? [videoRow, addRowBtns] : [addRowBtns, videoBtn].filter(Boolean)));
   labels.hidden = !ex.sets.length;
   return card;
 }

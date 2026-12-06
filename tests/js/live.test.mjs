@@ -27,7 +27,8 @@ test("camera frames at 30 a second are kept at 10, as the detector expects", () 
   assert.ok(gaps.every((g) => g > 0.06 && g < 0.14), "about 0.1 s apart");
   assert.equal(tr.frames.length, Math.round(tr.frames.at(-1).t * 10) + 1);   // one per slot, none missing
   assert.equal(out.filter((o) => o === null).length, out.length - tr.frames.length);
-  assert.deepEqual(tr.finish().map((h) => h.seconds), handstand.detectHolds(video(SESSION)).map((h) => h.seconds));
+  const at10 = handstand.detectHolds(video(SESSION));
+  assert.deepEqual(tr.finish().map((h) => [h.start, h.seconds]), at10.map((h) => [h.start, h.seconds]));
 });
 
 test("the state follows the body: out, the kick-up, the hold", () => {

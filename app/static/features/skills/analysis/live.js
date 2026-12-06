@@ -20,7 +20,7 @@ export function liveTracker(detector, { fps = 10 } = {}) {
   const minHold = detector.MIN_HOLD_S ?? 1.5, maxGap = detector.LIVE_GAP ?? 3;
 
   function push(f) {
-    const slot = Math.round(f.t * fps);
+    const slot = Math.floor(f.t * fps + 1e-6);   // the first frame at or after k / fps, as the files are sampled
     if (slot <= lastSlot) return null;
     lastSlot = slot;
     frames.push(f);

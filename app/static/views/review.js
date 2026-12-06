@@ -9,11 +9,10 @@ import { fmtDate } from "../core/format.js";
 import { api, OfflineError } from "../data/api.js";
 import { SKILLS, skillOf, variantName } from "../features/skills/skills.js";
 import { median, trackFrames } from "../features/skills/analysis/pose.js";
+import { BONES } from "../features/skills/analysis/draw.js";
 
 const DAY = 86400000;
 const PAD_BEFORE_REPLAY = 1.5;  // "ver de nuevo" starts this long before the hold
-const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24],
-  [23, 25], [25, 27], [24, 26], [26, 28], [15, 19], [16, 20]];
 const MODE_KEY = "libreta.review.mode";
 
 // Videos picked in this session, by the hold's video name: picking it once is enough

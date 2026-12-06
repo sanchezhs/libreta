@@ -37,11 +37,11 @@ const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0
 // ---------- the native bridge, faked ----------
 const NATIVE_MOCK = `
   window.__calls = [];
-  const plugin = (name) => new Proxy({}, { get: (_, method) => (arg) => {
+  const plugin = (name) => new Proxy({}, { get: (_, method) => (arg, ...rest) => {
     window.__calls.push({ plugin: name, method, arg: arg ?? null });
     // a test can script a plugin: window.__mock.Pose = { analyzeVideo: (arg) => … }
     const own = window.__mock?.[name]?.[method];
-    if (own) return Promise.resolve().then(() => own(arg));
+    if (own) return Promise.resolve().then(() => own(arg, ...rest));
     if (method === "checkPermissions" || method === "requestPermissions") return Promise.resolve({ display: "granted" });
     if (method === "addListener") return Promise.resolve({ remove() {} });
     return Promise.resolve({});

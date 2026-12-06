@@ -38,6 +38,10 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- live pose mode (pose/LiveSession): the camera, and the gallery up to Android 9 -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- Timer alerts at the exact second (local-notifications). USE_EXACT_ALARM is
          granted at install on Android 13+; fine for a sideloaded app (Play limits it
          to alarm/timer apps). Android 12 uses SCHEDULE_EXACT_ALARM, from the plugin. -->

@@ -1,10 +1,12 @@
 package com.sanchezhs.libreta.pose;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 
@@ -15,6 +17,9 @@ import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.PermissionState;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
@@ -32,8 +37,18 @@ import java.util.concurrent.Executors;
  *   analyzeVideo({ uri, fps })      → { width, height, duration, delegate, frames: [{ t, pts }] }
  *                                     with "progress" events { fraction }; cancel() stops it
  *   thumb({ uri, t, size })         → { url } (a JPEG data URL)
+ * Live (LiveSession): the camera under the page, landmarks as "pose" events
+ *   { t, w, h, pts, rec, mirrored }.
+ *   startLive({ lens: "back" | "front" }) → when the preview runs (asks for the camera)
+ *   record()                        → when the video records (t then counts from its start)
+ *   stopLive()                      → { video?: { uri, name, duration } } once the file is complete
+ *   Going to the background stops it too, with a "stopped" event { video? }.
  */
-@CapacitorPlugin(name = "Pose")
+@CapacitorPlugin(name = "Pose", permissions = {
+    @Permission(alias = "camera", strings = { Manifest.permission.CAMERA }),
+    // the gallery needs it only up to Android 9 (the manifest asks for it only there)
+    @Permission(alias = "storage", strings = { Manifest.permission.WRITE_EXTERNAL_STORAGE }),
+})
 public class PosePlugin extends Plugin {
     private final ExecutorService work = Executors.newSingleThreadExecutor();
     private volatile VideoAnalyzer running = null;
@@ -137,10 +152,66 @@ public class PosePlugin extends Plugin {
         }).start();
     }
 
+    // ---------- live ----------
+    private LiveSession live = null;
+
+    @PluginMethod
+    public void startLive(PluginCall call) {
+        if (getPermissionState("camera") != PermissionState.GRANTED) {
+            requestPermissionForAlias("camera", call, "cameraAnswered");
+            return;
+        }
+        if (Build.VERSION.SDK_INT < 29 && getPermissionState("storage") != PermissionState.GRANTED) {
+            requestPermissionForAlias("storage", call, "cameraAnswered");
+            return;
+        }
+        if (live != null) live.stop((r) -> {});
+        boolean front = "front".equals(call.getString("lens", "back"));
+        LiveSession s = new LiveSession(getActivity(), getBridge().getWebView(), front, new LiveSession.Sink() {
+            public void pose(JSObject f) { notifyListeners("pose", f); }
+            public void status(JSObject st) { notifyListeners("status", st); }
+        });
+        live = s;
+        s.open((err) -> {
+            if (err == null) call.resolve();
+            else { if (live == s) live = null; call.reject(err, "CAMERA"); }
+        });
+    }
+
+    @PermissionCallback
+    private void cameraAnswered(PluginCall call) {
+        if (getPermissionState("camera") != PermissionState.GRANTED) { call.reject("Sin permiso para la cámara", "PERMISSION"); return; }
+        startLive(call);
+    }
+
+    @PluginMethod
+    public void record(PluginCall call) {
+        LiveSession s = live;
+        if (s == null) { call.reject("La cámara no está abierta"); return; }
+        s.record((err) -> { if (err == null) call.resolve(); else call.reject(err, "RECORD"); });
+    }
+
+    @PluginMethod
+    public void stopLive(PluginCall call) {
+        LiveSession s = live;
+        live = null;
+        if (s == null) { call.resolve(new JSObject()); return; }
+        s.stop(call::resolve);
+    }
+
+    @Override
+    protected void handleOnPause() {
+        // the camera goes away with the app: finish the video and tell the page
+        LiveSession s = live;
+        live = null;
+        if (s != null) s.stop((res) -> notifyListeners("stopped", res, true));
+    }
+
     @Override
     protected void handleOnDestroy() {
         VideoAnalyzer a = running;
         if (a != null) a.cancel();
         work.shutdown();
+        if (live != null) { live.stop((r) -> {}); live = null; }
     }
 }

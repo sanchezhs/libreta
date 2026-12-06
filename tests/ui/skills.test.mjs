@@ -70,3 +70,65 @@ test("a cancelled picker changes nothing", { skip: !canRun }, async () => {
   assert.deepEqual(calls, ["pickVideos"]);
   assert.ok(await app.exists("Elegir vídeos"));
 });
+
+// ---- live: the camera's frames come as "pose" events (scripted here, 30 a second) ----
+const SESSION = [[1, "up"], [1, "hand", { split: 0.15 }], [3, "hand"], [1, "up"], [2, "hand"], [1, "up"]];
+const VIDEO = { uri: "content://media/video/7", name: "libreta_20261206_120000.mp4", duration: 9 };
+
+async function liveMock() {
+  await app.eval(`window.__poseL = {};
+    window.__mock.Pose = {
+      addListener: (ev, fn) => { window.__poseL[ev] = fn; return { remove() { delete window.__poseL[ev]; } }; },
+      startLive: () => ({}), record: () => ({}),
+      stopLive: () => ({ video: ${JSON.stringify(VIDEO)} }),
+      thumb: () => ({ url: "data:image/gif;base64,R0lGODlhAQABAAAAACw=" }),
+    }; return true`);
+}
+/** Send frames to the live screen; returns the status line and timer seen at the end. */
+const emit = (frames) => app.eval(`for (const f of ${JSON.stringify(frames)}) window.__poseL.pose({ ...f, rec: true, mirrored: false });
+  await new Promise((r) => requestAnimationFrame(r));
+  return { status: document.querySelector(".live-status").textContent, timer: document.querySelector(".live-timer").textContent,
+    chips: [...document.querySelectorAll(".live-chip")].map((c) => c.textContent) }`);
+
+test("live: Empezar records, holds are counted as they happen, Terminar saves them", { skip: !canRun }, async () => {
+  await liveMock();
+  await app.clearCalls();
+  await app.tap("En directo");
+  await app.waitFor(`return document.documentElement.classList.contains("live-on") && !document.querySelector(".live-btn.primary").disabled`);
+  assert.deepEqual((await app.calls("Pose")).filter((c) => c.method === "startLive").map((c) => c.arg), [{ lens: "back" }]);
+  await app.tap("Empezar");
+  await app.waitFor(`return document.querySelector(".live-btn.primary").textContent === "Terminar"`);
+  assert.ok((await app.calls("Pose")).some((c) => c.method === "record"));
+
+  const frames = video(SESSION, 30);
+  const mid = await emit(frames.filter((f) => f.t < 4));            // in the middle of the first hold
+  assert.equal(mid.status, "Aguantando");
+  assert.equal(mid.timer, "1,9 s");
+  const end = await emit(frames.filter((f) => f.t >= 4));
+  assert.deepEqual(end.chips, ["2,9 s", "1,9 s"]);
+
+  await app.tap("Terminar");
+  await app.waitFor(`return /2 aguantes/.test(document.getElementById("sheet")?.textContent || "")`);
+  assert.ok(!(await app.eval(`return document.documentElement.classList.contains("live-on") || !!document.querySelector(".live")`)));
+  await app.tap("Guardar 2 series");
+  await app.waitFor(`return !document.getElementById("sheet").open`);
+  const { holds } = await (await fetch(`${app.base}/api/holds?video=libreta_20261206_120000`)).json();
+  // the same holds as the video analysis of these frames (2-4.9 s, 6-7.9 s)
+  assert.deepEqual(holds.map((hd) => [hd.start_s, hd.seconds, hd.has_pose]), [[2, 2.9, true], [6, 1.9, true]]);
+  const ex = (await app.serverWorkout(wid)).exercises.find((e) => e.name === "Plancha");
+  assert.equal(ex.sets.length, 3);   // the hold from the file test, and these two
+  const keep = (await app.calls("KeepAwake")).map((c) => c.method);
+  assert.deepEqual(keep, ["keepAwake", "allowSleep"]);
+});
+
+test("live: going back while recording finishes and keeps the holds", { skip: !canRun }, async () => {
+  await liveMock();
+  await app.tap("En directo");
+  await app.waitFor(`return !document.querySelector(".live-btn.primary")?.disabled`);
+  await app.tap("Empezar");
+  await app.waitFor(`return document.querySelector(".live-btn.primary").textContent === "Terminar"`);
+  await emit(video([[1, "up"], [3, "hand"], [1, "up"]], 30));
+  await app.eval(`history.back(); return true`);
+  await app.waitFor(`return /1 aguante/.test(document.getElementById("sheet")?.textContent || "")`);
+  await app.tap("Cancelar");
+});

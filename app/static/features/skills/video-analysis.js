@@ -13,7 +13,7 @@ import { makeTrack } from "./analysis/pose.js";
 import { saveHolds } from "./save-holds.js";
 import { chooseVideos, nativePose, openVideo } from "./analysis/engine.js";
 
-const stemOf = (name) => name.replace(/\.[^.]+$/, "").replace(/[^\w.-]+/g, "_").slice(0, 80);
+export const stemOf = (name) => name.replace(/\.[^.]+$/, "").replace(/[^\w.-]+/g, "_").slice(0, 80);
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 /** Skills that can be logged from video: each one with its type detected per hold
@@ -49,7 +49,12 @@ function keepScreenOn() {
   return { release() { done = true; document.removeEventListener("visibilitychange", onVis); lock?.release().catch(() => {}); } };
 }
 
-export function openVideoAnalysis(w, ex) {
+/**
+ * The sheet for exercise `ex` of workout `w`. With `prepared` (videos already analysed,
+ * e.g. by the live camera: [{ file: { name }, stem, holds, error }]) it opens on their
+ * results, to review and save them.
+ */
+export function openVideoAnalysis(w, ex, { prepared = null } = {}) {
   const body = h("div", { class: "stack", style: "gap:12px" });
   let ctl = null, vid = null;
   const close = sheet(() => [h("h2", {}, ex.name), body], { label: `Analizar vídeo: ${ex.name}` });
@@ -163,7 +168,7 @@ export function openVideoAnalysis(w, ex) {
       const sel = hd.sel = variantSelect(hd.variant, "Tipo", (v) => { hd.variant = v; });
       return h("label", { class: "vid-hold" },
         box,
-        h("img", { src: hd.thumb, alt: "", class: "vid-thumb" }),
+        hd.thumb ? h("img", { src: hd.thumb, alt: "", class: "vid-thumb" }) : h("span", { class: "vid-thumb" }),
         h("div", { class: "stack", style: "gap:2px" },
           h("strong", { class: "num" }, fmt.sec(hd.seconds)),
           h("span", { class: "muted small" }, `en el vídeo ${clock(hd.start)}–${clock(hd.end)}`),
@@ -216,6 +221,7 @@ export function openVideoAnalysis(w, ex) {
     nav.refresh();
   };
 
-  if (ex.skill && SKILLS[ex.skill]?.detector) pick(); else askLink();
+  if (prepared) results(prepared);
+  else if (ex.skill && SKILLS[ex.skill]?.detector) pick(); else askLink();
 }
 
