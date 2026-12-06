@@ -43,7 +43,12 @@ PWA, all in `app/static/native.js` (no-ops in the browser):
 - a daily reminder of the day's workout ("Hoy toca Torso A"), the next 14 days scheduled
   ahead from the week and the routine, refreshed on every visit to Inicio;
 - native keep-awake and vibration;
-- the last answer to each screen kept in localStorage, in place of the service worker.
+- the last answer to each screen kept in localStorage, in place of the service worker;
+- pose detection natively (the `Pose` plugin in `android/.../pose/`, MediaPipe Tasks with
+  the GPU): "Analizar vídeos" decodes the files with the phone's decoder (HEVC and HDR
+  too, which the WebView can't read), and "En directo" counts handstand holds live with
+  the camera while recording the session to `Movies/Libreta` (H.264), to review a hold
+  over its video later. The APK carries the model, not the browser's WASM build.
 
 Every notification can be turned off in Ajustes → Notificaciones; the reminder is off
 by default. The rest timer (Ajustes → Descanso, off by default) works in the PWA too,
@@ -55,8 +60,12 @@ The server must allow the app's origin (CORS for `https://localhost`, in `app/ma
 cd mobile && npm install
 export ANDROID_HOME=~/Android/Sdk JAVA_HOME=/opt/android-studio/jbr
 npm run apk      # copy app/static → www/, sync, build android/app/build/outputs/apk/debug/app-debug.apk
+npm run apk:emu  # the same, plus the emulator's x86_64 native code (a bigger APK)
 npm run run      # same, then install and open on a device / emulator
 ```
+
+The build needs the pose model: `scripts/fetch-mediapipe.sh` once (it fills
+`app/static/vendor/mediapipe`, where `build-www.mjs` takes it from).
 
 Against a local server: `adb reverse tcp:8090 tcp:8090` and set the server to
 `http://localhost:8090` (debug builds allow plain http to localhost only).
@@ -78,15 +87,16 @@ app/
   static/          the app (vanilla JS modules, no build step)
     app.js         boot and router
     core/          dom, formats, navigation, settings on the device (store.js)
-    platform/      the Android bridge (native.js), haptics, sound
+    platform/      the Android bridge (native.js), haptics, sound, native pose (pose.js)
     data/          server calls (api.js), save queue, drafts and plan (offline.js)
     ui/            overlays (toast, sheet, dialog), number pad, charts, theme
-    features/      sets, records, session, rest, reminder, stopwatch, skills (video, MediaPipe)
+    features/      sets, records, session, rest, reminder, stopwatch, skills (video, live camera)
     views/         one file per screen; views/workout/ holds the workout screen's parts
     app.css        tokens → base → frame → components → one section per screen
-    vendor/        MediaPipe model and runtime (scripts/fetch-mediapipe.sh), not in git
+    vendor/        MediaPipe model and WASM runtime for the browser (scripts/fetch-mediapipe.sh), not in git
     lab/           posture lab: a test page, not part of the app
-mobile/            Android app (Capacitor): build-www.mjs copies app/static into the APK
+mobile/            Android app (Capacitor): build-www.mjs copies app/static into the APK;
+                   android/.../pose/ is the native pose plugin (video files, live camera)
 tests/             pytest (API, logic); tests/js unit + architecture (node --test);
                    tests/ui flows in headless Chrome (node --test tests/ui)
 scripts/           import_holds.py (offline analysis CSV), fetch-mediapipe.sh

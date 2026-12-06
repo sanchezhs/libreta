@@ -14,7 +14,7 @@ app/static/
   features/     one folder per feature: its rules (pure) + its UI pieces
   ui/           generic UI pieces with no training knowledge: overlays, stepper, charts, theme
   data/         the server and the offline copy: api, save queue, drafts, plan
-  platform/     the device: native bridge, haptics, notifications, sound
+  platform/     the device: native bridge, haptics, notifications, sound, pose (camera, video)
   core/         dom helpers, formats, navigation, local storage
 ```
 
@@ -46,7 +46,7 @@ features/sets/
 
 Today's features: `sets` (copying, "3×10 60", steppers), `records` (↑/↓, new best),
 `session` (elapsed time, current exercise, "hecho"), `rest`, `stopwatch`, `reminder`,
-`skills` (video analysis). Generic pieces they use: `ui/numpad.js`, `ui/overlays.js`,
+`skills` (holds from video files and from the live camera). Generic pieces they use: `ui/numpad.js`, `ui/overlays.js`,
 `platform/haptics.js`, `platform/sound.js`.
 
 - **Rules go in `logic.js`**, written as functions of plain data (a workout, an
@@ -64,6 +64,16 @@ Today's features: `sets` (copying, "3×10 60", steppers), `records` (↑/↓, ne
 `notifyAt(...)`), and every function works in a browser too (a no-op or the web API).
 Nothing above `platform/` checks for Capacitor; it asks `isNative` when it must show
 or hide an option.
+
+`platform/pose.js` wraps the app's own plugin, `Pose` (Java, in
+`mobile/android/app/src/main/java/com/sanchezhs/libreta/pose/`): MediaPipe pose
+landmarks for a video file (hardware decoder, GPU) and for the live camera (CameraX,
+recording to the gallery). It knows nothing about skills: frames in, landmarks out.
+`features/skills/analysis/engine.js` chooses it in the app and the browser's WASM
+build (`analysis/video.js`) elsewhere, behind the same `openVideo()`. The detectors
+(`analysis/handstand.js`) only see frames `{ t, w, h, pts }` at 10 per second, from
+either engine or from the camera (`analysis/live.js` samples it), so their calibrated
+rules hold for all three.
 
 ## Tests and checks
 
