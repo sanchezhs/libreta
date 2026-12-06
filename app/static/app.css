@@ -502,29 +502,42 @@ button.ex-done[aria-pressed="true"] { color: var(--good); }
 
 /* ---------- live camera (features/skills/live-session.js) ----------
    The camera is a native view under the WebView: the page turns transparent and
-   only the live screen shows. */
+   only the live screen shows. Laid out like the phone's camera app. */
 html.live-on, html.live-on body { background: transparent !important; }
 html.live-on body > *:not(.live) { visibility: hidden !important; }
 .video-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .live { position: fixed; inset: 0; z-index: 100; color: #fff; text-shadow: 0 1px 3px rgb(0 0 0 / .8);
   display: flex; flex-direction: column; justify-content: space-between;
-  padding: calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 16px); }
+  padding: calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 20px); }
 .live-canvas { position: absolute; inset: 0; pointer-events: none; }
-.live-top { position: relative; display: flex; justify-content: space-between; align-items: center; }
+.live-top { position: relative; display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; justify-items: center; }
 .live-close { background: rgb(0 0 0 / .45); color: #fff; border: 0; border-radius: 999px; width: 44px; height: 44px; font-size: 1.2rem; }
-.live-rec { background: #dc2626; color: #fff; border-radius: 999px; padding: 4px 10px; font-size: .8rem; font-weight: 600; text-shadow: none; }
+.live-rec { display: flex; align-items: center; gap: 8px; background: rgb(0 0 0 / .5); border-radius: 999px;
+  padding: 4px 12px; font-size: 1rem; font-weight: 600; }
+.live-dot { width: 10px; height: 10px; border-radius: 50%; background: #ef4444; }
+.live.paused .live-dot { background: #fff; animation: live-blink 1s steps(2) infinite; }
+@keyframes live-blink { 50% { opacity: 0; } }
 .live-mid { position: relative; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.live-status { font-size: 1.2rem; font-weight: 600; background: rgb(0 0 0 / .4); border-radius: 12px; padding: 6px 12px; }
+.live-status { font-size: 1.1rem; font-weight: 600; background: rgb(0 0 0 / .4); border-radius: 12px; padding: 6px 12px; }
 .live-timer { font-size: 4.5rem; font-weight: 700; line-height: 1; opacity: .75; }
 .live-timer.counts { color: #4ade80; opacity: 1; }
 .live-holds { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
 .live-chip { background: rgb(0 0 0 / .5); border-radius: 999px; padding: 2px 10px; }
-.live-bottom { position: relative; display: flex; flex-direction: column; gap: 10px; }
-.live-help { margin: 0; background: rgb(0 0 0 / .45); border-radius: 12px; padding: 10px 12px; font-size: .9rem; }
-.live-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.live-btn { min-height: 52px; border-radius: 14px; border: 0; background: rgb(255 255 255 / .9); color: #111; font-size: 1rem; font-weight: 600; text-shadow: none; }
-.live-btn.primary { background: var(--accent, #2563eb); color: #fff; }
-.live-btn[hidden] + .live-btn { grid-column: 1 / -1; }
+.live-bottom { position: relative; display: flex; flex-direction: column; align-items: center; gap: 18px; }
 .live-zoom { display: flex; gap: 6px; background: rgb(0 0 0 / .45); border-radius: 999px; padding: 4px; }
-.live-zoom-btn { min-width: 52px; height: 36px; border: 0; border-radius: 999px; background: transparent; color: #fff; font-weight: 600; }
-.live-zoom-btn.on { background: #fff; color: #111; }
+.live-zoom-btn { min-width: 44px; height: 44px; border: 0; border-radius: 999px; background: transparent; color: #fff; font-weight: 600; font-size: .9rem; }
+.live-zoom-btn.on { background: rgb(255 255 255 / .25); color: #facc15; }
+.live-controls { width: 100%; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.live-slot { display: flex; justify-content: center; }
+/* the record button: a white ring, red inside; a red square while recording */
+.live-shutter { width: 76px; height: 76px; border-radius: 50%; border: 4px solid #fff; background: transparent; padding: 0;
+  display: grid; place-items: center; }
+.live-shutter span { width: 60px; height: 60px; border-radius: 50%; background: #ef4444; transition: all .2s; }
+.live.recording .live-shutter span { width: 30px; height: 30px; border-radius: 6px; }
+.live-shutter:disabled { opacity: .5; }
+/* pause: two bars; while paused, a red dot to go on recording */
+.live-pause { width: 52px; height: 52px; border-radius: 50%; border: 0; background: rgb(0 0 0 / .45); position: relative; }
+.live-pause::before, .live-pause::after { content: ""; position: absolute; top: 16px; width: 6px; height: 20px; background: #fff; border-radius: 2px; }
+.live-pause::before { left: 18px; } .live-pause::after { right: 18px; }
+.live.paused .live-pause::before { left: 16px; top: 16px; width: 20px; height: 20px; border-radius: 50%; background: #ef4444; }
+.live.paused .live-pause::after { display: none; }

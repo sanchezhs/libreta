@@ -12,7 +12,7 @@ import { setTimerNotify, timerNotify } from "../features/stopwatch/stopwatch.js"
 import { fmtDur } from "../core/format.js";
 import { setEntrySettings, setSetEntrySettings } from "../features/sets/settings.js";
 import { hapticSettings, setHapticSettings } from "../platform/haptics.js";
-import { FOLDERS, liveSettings, setLiveSettings, videoFolder } from "../features/skills/settings.js";
+import { FOLDERS, LENSES, QUALITIES, liveSettings, setLiveSettings, videoFolder } from "../features/skills/settings.js";
 
 const intro = (title, text) => h("div", {}, h("h2", {}, title), h("p", { class: "muted small", style: "margin:4px 0 0" }, text));
 const check = (label, on, onchange, hint) => {
@@ -55,8 +55,18 @@ function restCard() {
     more);
 }
 
-// Android app only: where "En directo" saves its videos (a folder of the gallery).
+// Android app only: the camera of "En directo", where its videos go and their quality.
 function liveVideoCard() {
+  const s = liveSettings();
+  const choice = (label, options, value, onchange) => {
+    const sel = h("select", {}, options.map(([v, t]) => h("option", { value: v, selected: v === value }, t)));
+    sel.addEventListener("change", () => { onchange(sel.value); toast("Guardado"); });
+    return h("label", { class: "field" }, label, sel);
+  };
+  const lens = choice("Cámara", LENSES, s.lens, (v) => setLiveSettings({ lens: v }));
+  const quality = h("div", { class: "stack", style: "gap:2px" },
+    choice("Calidad del vídeo", QUALITIES.map(([k, t]) => [k, t]), s.quality, (v) => setLiveSettings({ quality: v })),
+    h("span", { class: "muted small" }, "Para revisar un pino basta la media. La cámara del móvil graba a unos 90 MB por minuto."));
   const current = liveSettings().folder;
   const known = FOLDERS.some(([f]) => f === current);
   const sel = h("select", {}, [...FOLDERS.map(([f, t]) => [f, `${t} (${f})`]), ["", "Otra carpeta…"]]
@@ -76,9 +86,11 @@ function liveVideoCard() {
     save(folder);
   });
   return h("section", { class: "card" },
-    intro("Vídeos en directo", "Dónde se guardan los vídeos que graba «En directo». Los ya grabados se quedan donde estaban."),
+    intro("Vídeos en directo", "La cámara de «En directo» y sus vídeos. Se guarda en este dispositivo."),
+    lens,
     h("label", { class: "field" }, "Guardar en", sel),
-    other);
+    other,
+    quality);
 }
 
 // Android app only: every notification can be turned off.

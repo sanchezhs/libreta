@@ -42,6 +42,9 @@ import java.util.concurrent.Executors;
  *   startLive({ lens: "back" | "front", zoom? }) → { min, max, zoom } when the preview runs
  *                                   (asks for the camera); min < 1: an ultra-wide lens
  *   setZoom({ zoom })               → { min, max, zoom }
+ *   bitrate (startLive): the video's bits per second (0 or none: CameraX's choice)
+ *   pauseRecording() / resumeRecording(): the video skips the paused time; meanwhile
+ *                                     "pose" events keep coming with rec: false
  *   record({ folder? })             → when the video records (t then counts from its start);
  *                                     folder: "Movies/Libreta" (default), "DCIM/Camera"…
  *   stopLive()                      → { video?: { uri, name, duration } } once the file is complete
@@ -170,7 +173,8 @@ public class PosePlugin extends Plugin {
         }
         if (live != null) live.stop((r) -> {});
         boolean front = "front".equals(call.getString("lens", "back"));
-        LiveSession s = new LiveSession(getActivity(), getBridge().getWebView(), front, new LiveSession.Sink() {
+        int bitrate = call.getInt("bitrate", 0);
+        LiveSession s = new LiveSession(getActivity(), getBridge().getWebView(), front, bitrate, new LiveSession.Sink() {
             public void pose(JSObject f) { notifyListeners("pose", f); }
             public void status(JSObject st) { notifyListeners("status", st); }
         });
@@ -187,6 +191,18 @@ public class PosePlugin extends Plugin {
     private void cameraAnswered(PluginCall call) {
         if (getPermissionState("camera") != PermissionState.GRANTED) { call.reject("Sin permiso para la cámara", "PERMISSION"); return; }
         startLive(call);
+    }
+
+    @PluginMethod
+    public void pauseRecording(PluginCall call) { pauseOrResume(call, true); }
+
+    @PluginMethod
+    public void resumeRecording(PluginCall call) { pauseOrResume(call, false); }
+
+    private void pauseOrResume(PluginCall call, boolean on) {
+        LiveSession s = live;
+        if (s == null || !s.pause(on)) { call.reject("No se está grabando"); return; }
+        call.resolve();
     }
 
     @PluginMethod

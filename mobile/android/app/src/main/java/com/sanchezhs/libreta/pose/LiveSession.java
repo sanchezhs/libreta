@@ -82,14 +82,17 @@ final class LiveSession {
     private final long openedNs = SystemClock.elapsedRealtimeNanos();
     private volatile long recordOffsetNs = -1;   // elapsedRealtime at the video's t = 0 (best estimate)
     private volatile boolean recordingStarted = false;
+    private volatile boolean paused = false;      // the video doesn't advance while paused
+    private long pausedAtNs = 0;
+    private final int bitrate;                    // bits/s for the video; 0 = CameraX's choice
     private long lastTsMs = -1;
     private volatile int frameW, frameH;
     private String fileName;
     private Uri fileUri;
     private Consumer<JSObject> onFinalized;
 
-    LiveSession(AppCompatActivity activity, WebView webView, boolean front, Sink sink) {
-        this.activity = activity; this.webView = webView; this.front = front; this.sink = sink;
+    LiveSession(AppCompatActivity activity, WebView webView, boolean front, int bitrate, Sink sink) {
+        this.activity = activity; this.webView = webView; this.front = front; this.bitrate = bitrate; this.sink = sink;
     }
 
     /** Opens the camera; done(null) when the preview runs, done(message) if it can't. */
@@ -144,16 +147,18 @@ final class LiveSession {
                 f.put("w", frameW);
                 f.put("h", frameH);
                 f.put("pts", pts == null ? org.json.JSONObject.NULL : pts);
-                f.put("rec", recordingStarted && t >= 0);   // frames from before the video's first one aren't in it
+                // frames from before the video's first one, or while paused, aren't in it
+                f.put("rec", recordingStarted && !paused && t >= 0);
                 f.put("mirrored", front);
                 sink.pose(f);
             })
             .setErrorListener((e) -> Log.w(TAG, "live detection", e)));
         analyzer.setAnalyzer(analysis, this::analyze);
 
-        recorder = new Recorder.Builder()
-            .setQualitySelector(QualitySelector.from(Quality.FHD, FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)))
-            .build();
+        Recorder.Builder rb = new Recorder.Builder()
+            .setQualitySelector(QualitySelector.from(Quality.FHD, FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)));
+        if (bitrate > 0) rb.setTargetVideoEncodingBitRate(bitrate);
+        recorder = rb.build();
         VideoCapture<Recorder> video = VideoCapture.withOutput(recorder);
 
         provider.unbindAll();
@@ -236,7 +241,15 @@ final class LiveSession {
                         Consumer<JSObject> cb = onFinalized;
                         onFinalized = null;
                         if (cb != null) cb.accept(res);
+                    } else if (ev instanceof VideoRecordEvent.Pause) {
+                        paused = true;
+                        pausedAtNs = SystemClock.elapsedRealtimeNanos();
+                    } else if (ev instanceof VideoRecordEvent.Resume) {
+                        // the video's clock stood still: its t = 0 moves later by the pause
+                        if (recordOffsetNs > 0) recordOffsetNs += SystemClock.elapsedRealtimeNanos() - pausedAtNs;
+                        paused = false;
                     } else if (ev instanceof VideoRecordEvent.Status) {
+                        if (paused) return;   // the recorded time doesn't move: no estimate
                         // the video's t = 0, as well as it can be known: now − what it has recorded
                         // (the event can only arrive late, so the earliest estimate is the best)
                         long est = SystemClock.elapsedRealtimeNanos() - ev.getRecordingStats().getRecordedDurationNanos();
@@ -277,6 +290,14 @@ final class LiveSession {
     }
 
     boolean isRecording() { return recording != null; }
+
+    /** Pause or resume the recording (the camera and the landmarks keep going). */
+    boolean pause(boolean on) {
+        Recording r = recording;
+        if (r == null) return false;
+        activity.runOnUiThread(() -> { if (on) r.pause(); else r.resume(); });
+        return true;
+    }
 
     /**
      * The camera's zoom range: { min, max, zoom }. Below 1 is the ultra-wide lens

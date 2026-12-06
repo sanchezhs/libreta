@@ -79,7 +79,7 @@ async function liveMock() {
   await app.eval(`window.__poseL = {};
     window.__mock.Pose = {
       addListener: (ev, fn) => { window.__poseL[ev] = fn; return { remove() { delete window.__poseL[ev]; } }; },
-      startLive: () => ({ min: 0.6, max: 10, zoom: 1 }), setZoom: (a) => ({ min: 0.6, max: 10, zoom: a.zoom }), record: () => ({}),
+      startLive: () => ({ min: 0.6, max: 10, zoom: 1 }), pauseRecording: () => ({}), resumeRecording: () => ({}), setZoom: (a) => ({ min: 0.6, max: 10, zoom: a.zoom }), record: () => ({}),
       stopLive: () => ({ video: ${JSON.stringify(VIDEO)} }),
       thumb: () => ({ url: "data:image/gif;base64,R0lGODlhAQABAAAAACw=" }),
     }; return true`);
@@ -94,16 +94,16 @@ test("live: Empezar records, holds are counted as they happen, Terminar saves th
   await liveMock();
   await app.clearCalls();
   await app.tap("En directo");
-  await app.waitFor(`return document.documentElement.classList.contains("live-on") && !document.querySelector(".live-btn.primary").disabled`);
-  assert.deepEqual((await app.calls("Pose")).filter((c) => c.method === "startLive").map((c) => c.arg), [{ lens: "back", zoom: 1 }]);
+  await app.waitFor(`return document.documentElement.classList.contains("live-on") && !document.querySelector(".live-shutter").disabled`);
+  assert.deepEqual((await app.calls("Pose")).filter((c) => c.method === "startLive").map((c) => c.arg), [{ lens: "back", zoom: 1, bitrate: 10000000 }]);
   // the ultra-wide lens (0.6×), chosen before starting and remembered for next time
   assert.deepEqual(await app.eval(`return [...document.querySelectorAll(".live-zoom-btn")].map((b) => [b.textContent, b.classList.contains("on")])`),
     [["0,6×", false], ["1×", true]]);
   await app.tap("0,6×");
   assert.deepEqual((await app.calls("Pose")).filter((c) => c.method === "setZoom").map((c) => c.arg), [{ zoom: 0.6 }]);
   assert.equal(await app.eval(`return JSON.parse(localStorage.getItem("libreta.live.v1")).zoom.back`), 0.6);
-  await app.tap("Empezar");
-  await app.waitFor(`return document.querySelector(".live-btn.primary").textContent === "Terminar"`);
+  await app.tap(".live-shutter");
+  await app.waitFor(`return document.querySelector(".live-shutter").getAttribute("aria-label") === "Terminar vídeo"`);
   assert.deepEqual((await app.calls("Pose")).filter((c) => c.method === "record").map((c) => c.arg), [{ folder: "Movies/Libreta" }]);
 
   const frames = video(SESSION, 30);
@@ -113,7 +113,7 @@ test("live: Empezar records, holds are counted as they happen, Terminar saves th
   const end = await emit(frames.filter((f) => f.t >= 4));
   assert.deepEqual(end.chips, ["2,9 s", "1,9 s"]);
 
-  await app.tap("Terminar");
+  await app.tap(".live-shutter");
   await app.waitFor(`return /2 aguantes/.test(document.getElementById("sheet")?.textContent || "")`);
   assert.ok(!(await app.eval(`return document.documentElement.classList.contains("live-on") || !!document.querySelector(".live")`)));
   await app.tap("Guardar 2 series");
@@ -131,10 +131,10 @@ test("live: going back while recording finishes and keeps the holds", { skip: !c
   await liveMock();
   await app.clearCalls();
   await app.tap("En directo");
-  await app.waitFor(`return !document.querySelector(".live-btn.primary")?.disabled`);
-  assert.deepEqual((await app.calls("Pose")).find((c) => c.method === "startLive").arg, { lens: "back", zoom: 0.6 });
-  await app.tap("Empezar");
-  await app.waitFor(`return document.querySelector(".live-btn.primary").textContent === "Terminar"`);
+  await app.waitFor(`return !document.querySelector(".live-shutter")?.disabled`);
+  assert.deepEqual((await app.calls("Pose")).find((c) => c.method === "startLive").arg, { lens: "back", zoom: 0.6, bitrate: 10000000 });
+  await app.tap(".live-shutter");
+  await app.waitFor(`return document.querySelector(".live-shutter").getAttribute("aria-label") === "Terminar vídeo"`);
   await emit(video([[1, "up"], [3, "hand"], [1, "up"]], 30));
   await app.eval(`history.back(); return true`);
   await app.waitFor(`return /1 aguante/.test(document.getElementById("sheet")?.textContent || "")`);
@@ -162,10 +162,57 @@ test("Ajustes: where live videos go, a listed folder or one typed", { skip: !can
   await liveMock();
   await app.clearCalls();
   await app.tap("En directo");
-  await app.waitFor(`return !document.querySelector(".live-btn.primary")?.disabled`);
-  await app.tap("Empezar");
-  await app.waitFor(`return document.querySelector(".live-btn.primary").textContent === "Terminar"`);
+  await app.waitFor(`return !document.querySelector(".live-shutter")?.disabled`);
+  await app.tap(".live-shutter");
+  await app.waitFor(`return document.querySelector(".live-shutter").getAttribute("aria-label") === "Terminar vídeo"`);
   assert.deepEqual((await app.calls("Pose")).find((c) => c.method === "record").arg, { folder: "Movies/pino/2026" });
+  await app.eval(`history.back(); return true`);
+  await app.waitFor(`return !document.querySelector(".live")`);
+});
+
+test("live: pause leaves out what happens meanwhile, as the video does", { skip: !canRun }, async () => {
+  await app.open(`#/w/${wid}`);
+  await app.idle();
+  await liveMock();
+  await app.clearCalls();
+  await app.tap("En directo");
+  await app.waitFor(`return !document.querySelector(".live-shutter")?.disabled`);
+  assert.ok(await app.eval(`return document.querySelector(".live-pause").hidden`));   // only while recording
+  await app.tap(".live-shutter");
+  await app.waitFor(`return document.querySelector(".live-shutter").getAttribute("aria-label") === "Terminar vídeo"`);
+  await emit(video([[1, "up"]], 30));
+  await app.tap(".live-pause");
+  await app.waitFor(`return document.querySelector(".live").classList.contains("paused")`);
+  assert.equal(await app.eval(`return document.querySelector(".live-status").textContent`), "En pausa");
+  assert.equal(await app.eval(`return document.querySelector(".live-pause").getAttribute("aria-label")`), "Seguir");
+  // while paused the camera says rec: false; a hold then is not in the video, nor counted
+  await app.eval(`for (const f of ${JSON.stringify(video([[3, "hand"]], 30))}) window.__poseL.pose({ ...f, rec: false, mirrored: false }); return true`);
+  assert.deepEqual(await app.eval(`return [...document.querySelectorAll(".live-chip")].length`), 0);
+  await app.tap(".live-pause");
+  await app.waitFor(`return !document.querySelector(".live").classList.contains("paused")`);
+  const methods = (await app.calls("Pose")).map((c) => c.method).filter((m) => /Recording$/.test(m));
+  assert.deepEqual(methods, ["pauseRecording", "resumeRecording"]);
+  await app.tap(".live-shutter");
+  await app.waitFor(`return !document.querySelector(".live")`);   // nothing counted: a toast, no sheet
+  assert.ok(!(await app.eval(`return document.getElementById("sheet")?.open || false`)));
+});
+
+test("Ajustes: the live camera and its quality", { skip: !canRun }, async () => {
+  await app.open("#/ajustes");
+  await app.idle();
+  const pick = (value) => app.eval(`const s = [...document.querySelectorAll("select")].find((x) => x.querySelector('option[value="${value}"]'));
+    s.value = "${value}"; s.dispatchEvent(new Event("change")); return true`);
+  await pick("front");
+  await pick("low");
+  assert.deepEqual(await app.eval(`const s = JSON.parse(localStorage.getItem("libreta.live.v1")); return [s.lens, s.quality]`), ["front", "low"]);
+  await app.open(`#/w/${wid}`);
+  await app.idle();
+  await liveMock();
+  await app.clearCalls();
+  await app.tap("En directo");
+  await app.waitFor(`return !document.querySelector(".live-shutter")?.disabled`);
+  assert.deepEqual((await app.calls("Pose")).find((c) => c.method === "startLive").arg, { lens: "front", zoom: 1, bitrate: 5000000 });
+  assert.ok(!(await app.exists("Cambiar cámara")));
   await app.eval(`history.back(); return true`);
   await app.waitFor(`return !document.querySelector(".live")`);
 });

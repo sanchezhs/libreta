@@ -1,5 +1,6 @@
-// Options of the live camera (live-session.js), kept on this device: the camera and
-// zoom last used, and where the videos go. Ajustes shows the folder.
+// Options of the live camera (live-session.js), kept on this device: which camera,
+// the zoom last used, where the videos go and their quality. Ajustes shows all but
+// the zoom, which is chosen on the camera screen.
 import { stored } from "../../core/store.js";
 
 export const DEFAULT_FOLDER = "Movies/Libreta";
@@ -9,7 +10,18 @@ export const FOLDERS = [
   ["DCIM/Camera", "Con los vídeos de la cámara"],
 ];
 
-const settings = stored("libreta.live.v1", { lens: "back", zoom: { back: 1, front: 1 }, folder: DEFAULT_FOLDER });
+/** Video quality: [key, label, bits per second]. The camera app records at ~12 Mbps. */
+export const QUALITIES = [
+  ["high", "Alta (~150 MB por minuto)", 20_000_000],
+  ["medium", "Media (~75 MB por minuto)", 10_000_000],
+  ["low", "Baja (~40 MB por minuto)", 5_000_000],
+];
+export const bitrateOf = (key) => (QUALITIES.find(([k]) => k === key) || QUALITIES[1])[2];
+
+/** Which camera: [key, label]. */
+export const LENSES = [["back", "Trasera"], ["front", "Delantera"]];
+
+const settings = stored("libreta.live.v1", { lens: "back", zoom: { back: 1, front: 1 }, folder: DEFAULT_FOLDER, quality: "medium" });
 export const liveSettings = settings.get;
 export const setLiveSettings = settings.set;
 

@@ -1,10 +1,12 @@
 // "En directo": the phone on the floor films you and counts each hold as it happens.
+// Laid out like the phone's own camera: the picture full screen, the recording time
+// on top, the zoom above a round record button, pause beside it while recording.
 // The camera (native, platform/pose.js) shows under the page with the skeleton drawn
-// on top. "Empezar" records the video to the gallery and starts counting: a beep when
-// a hold counts, two when it ends. "Terminar" stops, finds the holds in everything it
-// saw with the calibrated detector (analysis/live.js), and opens the same review and
-// save as a video file. Leaving the app or going back while recording ends it the
-// same way: holds are never thrown away.
+// on top. Recording saves the video to the gallery and counts holds: a beep when a
+// hold counts, two when it ends. Stopping finds the holds in everything it saw with
+// the calibrated detector (analysis/live.js) and opens the same review and save as a
+// video file. Leaving the app or going back while recording ends it the same way:
+// holds are never thrown away. Camera, folder and quality: Ajustes (settings.js).
 import { h } from "../../core/dom.js";
 import { toast } from "../../ui/overlays.js";
 import { beep } from "../../platform/sound.js";
@@ -15,11 +17,10 @@ import { liveTracker } from "./analysis/live.js";
 import { makeTrack } from "./analysis/pose.js";
 import { drawBones, fitRect } from "./analysis/draw.js";
 import { openVideoAnalysis, stemOf } from "./video-analysis.js";
-import { DEFAULT_FOLDER, liveSettings, setLiveSettings } from "./settings.js";
+import { DEFAULT_FOLDER, bitrateOf, liveSettings, setLiveSettings } from "./settings.js";
 
-// the camera and zoom last used (0.6× = the ultra-wide lens, as in the camera app), the folder
-const prefs = { get: liveSettings, set: setLiveSettings };
 const zoomLabel = (z) => `${(Math.round(z * 10) / 10).toLocaleString("es-ES")}×`;
+const clock = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 const STATUS = {
   null: "No te veo: que se vea todo el cuerpo",
@@ -32,32 +33,37 @@ const COLOR = { hold: "#4ade80", position: "#facc15", out: "#fff", null: "#fff" 
 export async function openLive(w, ex) {
   const skill = SKILLS[ex.skill];
   const detector = await skill.detector();
-  let session = null, tracker = null, phase = "preview", lens = prefs.get().lens;
+  const prefs = liveSettings();
+  const lens = prefs.lens;
+  // preview → recording ⇄ paused → stopping → closed
+  let session = null, tracker = null, phase = "preview", videoT = 0;
   const holds = [];   // counted live: [seconds]
 
   // ---- the screen ----
   const canvas = h("canvas", { class: "live-canvas" });
+  const closeBtn = h("button", { class: "live-close", "aria-label": "Cerrar", onclick: () => history.back() }, "✕");
+  const recTime = h("div", { class: "live-rec", hidden: true }, h("span", { class: "live-dot" }), h("span", { class: "num" }, "00:00"));
   const status = h("div", { class: "live-status" }, "Abriendo la cámara…");
   const timer = h("div", { class: "live-timer num", hidden: true });
   const chips = h("div", { class: "live-holds" });
-  const rec = h("div", { class: "live-rec", hidden: true }, "● REC");
-  const closeBtn = h("button", { class: "live-close", "aria-label": "Cerrar", onclick: () => history.back() }, "✕");
-  const lensBtn = h("button", { class: "live-btn", onclick: () => switchLens() }, "Cambiar cámara");
   const zoomBox = h("div", { class: "live-zoom", role: "group", "aria-label": "Zoom", hidden: true });
-  const mainBtn = h("button", { class: "live-btn primary", disabled: true, onclick: () => (phase === "preview" ? begin() : finish()) }, "Empezar");
-  const help = h("p", { class: "live-help" }, `${skill.filming} Cuando estés listo, pulsa Empezar: se graba el vídeo y se cuenta cada aguante.`);
+  const shutter = h("button", { class: "live-shutter", "aria-label": "Empezar vídeo", disabled: true,
+    onclick: () => (phase === "preview" ? begin() : finish()) }, h("span"));
+  const pauseBtn = h("button", { class: "live-pause", "aria-label": "Pausar", hidden: true, onclick: () => togglePause() });
   const root = h("div", { class: "live", role: "dialog", "aria-label": `En directo: ${ex.name}` },
     canvas,
-    h("div", { class: "live-top" }, closeBtn, zoomBox, rec),
+    h("div", { class: "live-top" }, closeBtn, recTime, h("span", { class: "live-spacer" })),
     h("div", { class: "live-mid" }, status, timer, chips),
-    h("div", { class: "live-bottom" }, help, h("div", { class: "live-actions" }, lensBtn, mainBtn)));
+    h("div", { class: "live-bottom" }, zoomBox,
+      h("div", { class: "live-controls" }, h("div", { class: "live-slot" }, pauseBtn), shutter, h("div", { class: "live-slot" }))));
   document.body.append(root);
   document.documentElement.classList.add("live-on");
   keepAwake(true);
 
   // Back: before recording it just closes; while recording it finishes (and saves).
   history.pushState({ ...(history.state || {}), live: true }, "");
-  const onPop = () => { if (!history.state?.live) (phase === "recording" ? finish({ fromBack: true }) : quit()); };
+  const recording = () => phase === "recording" || phase === "paused";
+  const onPop = () => { if (!history.state?.live) (recording() ? finish({ fromBack: true }) : quit()); };
   addEventListener("popstate", onPop);
 
   const ctx = canvas.getContext("2d");
@@ -73,9 +79,11 @@ export async function openLive(w, ex) {
   const onPose = (f) => {
     if (phase === "stopping" || phase === "closed") return;
     if (phase === "recording" && f.rec) {
+      videoT = Math.max(videoT, f.t);
+      recTime.lastChild.textContent = clock(videoT);
       const r = tracker.push({ t: f.t, w: f.w, h: f.h, pts: f.pts });
       if (r) update(r);
-    } else state = f.pts ? "out" : null;
+    } else if (phase !== "recording") state = f.pts ? "out" : null;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     if (f.pts) {
@@ -98,58 +106,65 @@ export async function openLive(w, ex) {
     }
   };
 
-  const open = async () => {
-    mainBtn.disabled = true;
-    try {
-      session = await startLive({ lens, zoom: prefs.get().zoom[lens] ?? 1 },
-        { onPose, onStopped: (res) => { session = null; finish({ stopped: res }); } });
-      showZoom(session.zoom);
-      status.textContent = "Colócate donde se te vea entero";
-      mainBtn.disabled = false;
-    } catch (e) {
-      toast(e?.code === "PERMISSION" ? "Sin permiso para usar la cámara." : `No se pudo abrir la cámara: ${e.message}`);
-      quit();
-    }
-  };
   // Zoom choices: the widest the camera has (the ultra-wide lens, if it lets apps use
-  // it) and 1×. Chosen before starting, and remembered per camera.
+  // it) and 1×, as in the camera app. Remembered per camera.
   const showZoom = ({ min, zoom }) => {
     const options = min < 0.95 ? [min, 1] : [];
     const pick = (z) => {
       session?.setZoom(z);
-      prefs.set({ zoom: { ...prefs.get().zoom, [lens]: z } });
+      setLiveSettings({ zoom: { ...liveSettings().zoom, [lens]: z } });
       [...zoomBox.children].forEach((b) => b.classList.toggle("on", Number(b.dataset.z) === z));
     };
     zoomBox.replaceChildren(...options.map((z) => h("button", { class: `live-zoom-btn${Math.abs(z - zoom) < 0.05 ? " on" : ""}`,
       "data-z": z, onclick: () => pick(z) }, zoomLabel(z))));
     zoomBox.hidden = !options.length;
   };
-  const switchLens = async () => {
-    lens = lens === "back" ? "front" : "back";
-    prefs.set({ lens });
-    const s = session; session = null;
-    await s?.stop();
-    open();
+
+  const open = async () => {
+    try {
+      session = await startLive({ lens, zoom: prefs.zoom[lens] ?? 1, bitrate: bitrateOf(prefs.quality) },
+        { onPose, onStopped: (res) => { session = null; finish({ stopped: res }); } });
+      showZoom(session.zoom);
+      status.textContent = "Colócate donde se te vea entero, de las manos a los pies";
+      shutter.disabled = false;
+    } catch (e) {
+      toast(e?.code === "PERMISSION" ? "Sin permiso para usar la cámara." : `No se pudo abrir la cámara: ${e.message}`);
+      quit();
+    }
   };
 
-  // ---- start, finish ----
+  // ---- record, pause, stop ----
   const begin = async () => {
-    mainBtn.disabled = true;
+    shutter.disabled = true;
     beep(880, 60);   // from the tap: audio may only start from one
-    try { await session.record(prefs.get().folder || DEFAULT_FOLDER); }
-    catch (e) { toast(`No se pudo grabar: ${e.message}`); mainBtn.disabled = false; return; }
+    try { await session.record(liveSettings().folder || DEFAULT_FOLDER); }
+    catch (e) { toast(`No se pudo grabar: ${e.message}`); shutter.disabled = false; return; }
     tracker = liveTracker(detector);
     phase = "recording";
-    help.hidden = true; lensBtn.hidden = true; zoomBox.hidden = true; rec.hidden = false;
+    root.classList.add("recording");
+    zoomBox.hidden = true; recTime.hidden = false; pauseBtn.hidden = false;
     status.textContent = STATUS.out;
-    mainBtn.textContent = "Terminar"; mainBtn.disabled = false;
+    shutter.setAttribute("aria-label", "Terminar vídeo");
+    shutter.disabled = false;
+  };
+
+  const togglePause = async () => {
+    const pausing = phase === "recording";
+    pauseBtn.disabled = true;
+    try { await (pausing ? session.pause() : session.resume()); }
+    catch (e) { toast(e.message); pauseBtn.disabled = false; return; }
+    phase = pausing ? "paused" : "recording";
+    root.classList.toggle("paused", pausing);
+    pauseBtn.setAttribute("aria-label", pausing ? "Seguir" : "Pausar");
+    if (pausing) { status.textContent = "En pausa"; timer.hidden = !holds.length; }
+    pauseBtn.disabled = false;
   };
 
   async function finish({ stopped = null, fromBack = false } = {}) {
-    if (phase !== "recording") { if (stopped) quit(); return; }
+    if (!recording()) { if (stopped) quit(); return; }
     phase = "stopping";
     status.textContent = "Guardando el vídeo…";
-    timer.hidden = true; mainBtn.disabled = true;
+    timer.hidden = true; shutter.disabled = true; pauseBtn.disabled = true;
     const res = stopped || (await session?.stop().catch(() => ({}))) || {};
     session = null;
     const video = res.video || null;
