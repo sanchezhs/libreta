@@ -78,10 +78,10 @@ app/
   static/          the app (vanilla JS modules, no build step)
     app.js         boot and router
     core/          dom, formats, navigation, settings on the device (store.js)
-    platform/      the Android bridge (native.js), sound
+    platform/      the Android bridge (native.js), haptics, sound
     data/          server calls (api.js), save queue, drafts and plan (offline.js)
-    ui/            overlays (toast, sheet, dialog), charts, theme
-    features/      records, rest, reminder, stopwatch, skills (video analysis, MediaPipe)
+    ui/            overlays (toast, sheet, dialog), number pad, charts, theme
+    features/      sets, records, session, rest, reminder, stopwatch, skills (video, MediaPipe)
     views/         one file per screen; views/workout/ holds the workout screen's parts
     app.css        tokens → base → frame → components → one section per screen
     vendor/        MediaPipe model and runtime (scripts/fetch-mediapipe.sh), not in git

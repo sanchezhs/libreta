@@ -69,10 +69,17 @@ function press(key) {
   set(v);
 }
 
+// Android's back closes the pad first, like it closes the keyboard: the pad has a
+// history entry while open (moving between fields keeps the same one).
+window.addEventListener("popstate", () => {
+  if (bound && !history.state?.pad) bound.input.blur();
+});
+
 function open(input, opts) {
   pad ||= build();
   bound = { input, opts, fresh: true, start: input.value };
   show();
+  if (!history.state?.pad) history.pushState({ ...(history.state || {}), pad: true }, "");
   pad.el.hidden = false;
   document.body.classList.add("has-pad");
   document.body.style.setProperty("--pad-h", `${pad.el.offsetHeight}px`);
@@ -89,6 +96,7 @@ function close(input) {
     if (bound) return;
     pad.el.hidden = true;
     document.body.classList.remove("has-pad");
+    if (history.state?.pad) history.back();   // closed by Listo or a tap elsewhere
   });
   if (changed) input.dispatchEvent(new Event("change", { bubbles: true }));
 }

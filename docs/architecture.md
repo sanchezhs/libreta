@@ -40,9 +40,14 @@ feature never reaches into another; what they share lives in a lower layer (the 
 ```
 features/sets/
   logic.js       pure rules: no DOM, no storage, no network. Unit-tested with node.
-  editor.js      UI built on ui/ and core/; calls logic.js for every decision
+  quick-add.js   UI built on ui/ and core/; calls logic.js for every decision
   settings.js    the feature's options, through core/store.js (when it has any)
 ```
+
+Today's features: `sets` (copying, "3×10 60", steppers), `records` (↑/↓, new best),
+`session` (elapsed time, current exercise, "hecho"), `rest`, `stopwatch`, `reminder`,
+`skills` (video analysis). Generic pieces they use: `ui/numpad.js`, `ui/overlays.js`,
+`platform/haptics.js`, `platform/sound.js`.
 
 - **Rules go in `logic.js`**, written as functions of plain data (a workout, an
   exercise, its sets). If a rule needs the DOM to be tested, it is in the wrong file.

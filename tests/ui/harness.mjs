@@ -11,7 +11,7 @@
 // (and grants notifications), so native code paths run and can be checked.
 
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, existsSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, openSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -102,8 +102,10 @@ export async function startApp({ native = true, width = 412, height = 915 } = {}
   const dir = mkdtempSync(join(tmpdir(), "libreta-ui-"));
   const port = await freePort(), cdpPort = await freePort();
   const base = `http://127.0.0.1:${port}`;
-  const server = spawn(join(ROOT, ".venv/bin/uvicorn"), ["app.main:app", "--host", "127.0.0.1", "--port", String(port)],
-    { cwd: ROOT, env: { ...process.env, LIBRETA_DB: join(dir, "test.db") }, stdio: "ignore" });
+  const log = openSync(join(dir, "server.log"), "a");   // stdout and stderr, one file
+  const server = spawn(join(ROOT, ".venv/bin/uvicorn"), ["app.main:app", "--host", "127.0.0.1", "--port", String(port), "--timeout-keep-alive", "75"],
+    // its log: copied to $LIBRETA_UI_LOGS (a folder), if set, when the app closes
+    { cwd: ROOT, env: { ...process.env, LIBRETA_DB: join(dir, "test.db") }, stdio: ["ignore", log, log] });
   await waitFor(() => fetch(base + "/api/settings").then((r) => r.ok), 15000, "the server");
   const data = await seed(base);
 
@@ -120,9 +122,15 @@ export async function startApp({ native = true, width = 412, height = 915 } = {}
   });
   await cdp.send("Runtime.enable");
   await cdp.send("Page.enable");
-  await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
-  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
-  await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });   // focus events without a window
+  const emulate = async () => {
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
+    await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    // focus events without a window; off and on, since a new document can lose it
+    // while CDP still thinks it's on (and ignores a second "on")
+    await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: false });
+    await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  };
+  await emulate();
   if (native) await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: NATIVE_MOCK });
 
   const evaluate = async (expr) => {
@@ -135,6 +143,7 @@ export async function startApp({ native = true, width = 412, height = 915 } = {}
     const all = [...document.querySelectorAll("button, a, label, [role=button], summary")].filter((el) => el.offsetParent !== null);
     return all.find((el) => el.textContent.trim() === q) || all.find((el) => el.textContent.trim().startsWith(q)) || null; };`;
 
+  let loads = 0;
   const app = {
     base, data, errors,
     eval: evaluate,
@@ -142,22 +151,29 @@ export async function startApp({ native = true, width = 412, height = 915 } = {}
     text: (sel = "#view") => evaluate(`return document.querySelector(${JSON.stringify(sel)})?.innerText ?? null`),
     async open(hash = "#/", { reload = true } = {}) {
       if (reload) {
-        const url = `${base}/${hash}`;
-        // the same URL with a hash would only scroll: reload it instead
-        // Every screen is the same document: going to another hash wouldn't load it.
-        // Set the URL, then reload, with the old document marked so that waiting for
-        // "complete" can't be answered by it.
+        // Every screen is the same document: going to another hash wouldn't load it,
+        // and reloading after a hash change races the old page's requests. A new query
+        // string makes it a real load.
+        const url = `${base}/?_=${++loads}${hash}`;
         await cdp.send("Page.navigate", { url });
-        await evaluate(`window.__old = true; return true`).catch(() => {});
-        await cdp.send("Page.reload");
-        await waitFor(() => evaluate(`return !window.__old && document.readyState === "complete"`), 15000, "page load");
+        await waitFor(() => evaluate(`return location.href === ${JSON.stringify(url)} && document.readyState === "complete"`), 15000, "page load");
+        await emulate();   // re-applied, in case a new document dropped it
       } else await evaluate(`location.hash = ${JSON.stringify(hash)}`);
       await app.idle();
     },
     /** Wait until the screen has rendered and pending saves are sent. */
     async idle() {
       // a screen painted from the saved copy (data-saved) is still waiting for the server
-      await waitFor(() => evaluate(`const v = document.querySelector("#view"); return !!v.children.length && !v.dataset.saved`), 15000, "the screen");
+      try {
+        await waitFor(() => evaluate(`const v = document.querySelector("#view"); return !!v.children.length && !v.dataset.saved`), 15000, "the screen");
+      } catch (e) {
+        const state = await evaluate(`const v = document.querySelector("#view");
+          return JSON.stringify({ hash: location.hash, saved: v?.dataset.saved, text: v?.innerText.slice(0, 80), ready: document.readyState,
+            calls: (window.__calls || []).length, cap: typeof window.Capacitor,
+            js: performance.getEntriesByType("resource").filter((r) => r.name.endsWith(".js")).map((r) => r.name.replace(location.origin + "/static/", "")) })`).catch((x) => x.message);
+        const health = await fetch(base + "/api/settings").then((r) => r.status, (x) => x.message);
+        throw new Error(`${e.message}: ${state}; server: ${health}; errors: ${JSON.stringify(errors)}`);
+      }
       await sleep(150);
     },
     async waitFor(expr, ms = 5000) { return waitFor(() => evaluate(expr), ms, expr); },
@@ -190,6 +206,7 @@ export async function startApp({ native = true, width = 412, height = 915 } = {}
       try { cdp.ws.close(); } catch {}
       chrome.kill(); server.kill();
       await sleep(200);
+      if (process.env.LIBRETA_UI_LOGS) copyFileSync(join(dir, "server.log"), join(process.env.LIBRETA_UI_LOGS, `server-${port}.log`));
       rmSync(dir, { recursive: true, force: true });
     },
   };

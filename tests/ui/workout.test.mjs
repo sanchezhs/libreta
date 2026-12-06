@@ -112,3 +112,22 @@ test("with the pad off in Ajustes, the system keyboard is used", { skip: !canRun
   assert.equal(await app.eval(`return document.querySelector('${card("Remo")} input').getAttribute("inputmode")`), "numeric");
   await app.eval(`(await import("/static/features/sets/settings.js")).setSetEntrySettings({ pad: true }); return true`);
 });
+
+test("back closes the pad first, and only the pad", { skip: !canRun }, async () => {
+  await app.open("#/");                                     // Inicio → the workout, like a user
+  await app.open(`#/w/${wid}`, { reload: false });
+  await app.waitFor(`return !!document.querySelector('${card("Remo")} input')`);
+  await app.eval(`document.querySelector('${card("Remo")} input').focus(); return 1`);
+  assert.ok(await padState());
+  await app.eval(`history.back(); return 1`);
+  await app.waitFor(`return document.querySelector(".pad").hidden`);
+  assert.equal(await app.eval(`return location.hash`), `#/w/${wid}`);
+  // Listo leaves no extra history entry: back on the workout's own, one back leaves it
+  const idx = await app.eval(`return history.state.idx`);
+  await app.eval(`document.querySelector('${card("Remo")} input').focus(); return 1`);
+  await key("next"); await key("done");
+  await app.waitFor(`return !history.state?.pad`);
+  assert.equal(await app.eval(`return history.state.idx`), idx);
+  await app.eval(`history.back(); return 1`);
+  await app.waitFor(`return location.hash === "#/"`);
+});
