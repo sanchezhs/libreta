@@ -1,7 +1,7 @@
-import { h } from "../dom.js";
-import { fmtDate, fmtDur, fmtKg, fmtSet, fmtSets, todayISO, unitOf } from "../format.js";
-import { api } from "../api.js";
-import { lineChart, toT } from "../charts.js";
+import { h } from "../core/dom.js";
+import { fmtDate, fmtDur, fmtKg, fmtSet, fmtSets, todayISO, unitOf } from "../core/format.js";
+import { api } from "../data/api.js";
+import { lineChart, toT } from "../ui/charts.js";
 
 export async function renderHistory() {
   const [workouts, routine] = await Promise.all([api("/api/workouts?limit=100"), api("/api/routine")]);

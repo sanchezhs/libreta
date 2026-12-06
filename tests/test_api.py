@@ -245,7 +245,7 @@ def test_lab_not_in_app_shell(client):
     from app import main
     _, urls = main._shell()
     assert "/static/app.js" in urls and not any("/lab/" in u or "/vendor/" in u for u in urls)
-    assert "/static/analysis/video.js" in urls
+    assert "/static/features/skills/analysis/video.js" in urls
 
 
 

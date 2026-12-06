@@ -3,7 +3,7 @@
 // results); these synthetic cases keep its rules from changing by accident.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { detectHolds } from "../../app/static/analysis/handstand.js";
+import { detectHolds } from "../../app/static/features/skills/analysis/handstand.js";
 
 // A side-on body as 33 landmarks. y grows downward; x is the same for every joint
 // except where noted, so the body is a vertical line.
@@ -52,7 +52,7 @@ test("tilt sign follows the back: + legs toward the back, - toward the chest", (
 });
 
 test("classify: back to the wall, chest to the wall, free, and the video's vote", async () => {
-  const { classify } = await import("../../app/static/analysis/handstand.js");
+  const { classify } = await import("../../app/static/features/skills/analysis/handstand.js");
   const hold = (seconds, tilt_deg, body_deg, jitter) => ({ seconds, metrics: { tilt_deg, body_deg, jitter } });
   const back = hold(15, 10, 161, 0.5), wall = hold(30, -5, 176, 0.4), free = hold(3, -4, 175, 1.5);
   assert.deepEqual(classify([back]), ["wall_back"]);

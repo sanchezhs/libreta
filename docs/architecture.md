@@ -1,0 +1,73 @@
+# Front-end architecture
+
+Libreta's front end is plain ES modules with no build step. It runs as the Android
+app (Capacitor, `mobile/`), which is the target, and still as a PWA served by the
+server. This document says where code goes, which way dependencies run and how each
+part is tested. `tests/js/architecture.test.mjs` enforces the rules below.
+
+## Layers
+
+```
+app/static/
+  app.js        boot + router: the only module that knows every screen
+  views/        screens; a folder when a screen has parts of its own (views/workout/)
+  features/     one folder per feature: its rules (pure) + its UI pieces
+  ui/           generic UI pieces with no training knowledge: overlays, stepper, charts, theme
+  data/         the server and the offline copy: api, save queue, drafts, plan
+  platform/     the device: native bridge, haptics, notifications, sound
+  core/         dom helpers, formats, navigation, local storage
+```
+
+Dependencies run downward only:
+
+| Layer | May import |
+| --- | --- |
+| `app.js` | everything |
+| `views/` | features, ui, data, platform, core (and its own folder) |
+| `features/<x>/` | its own folder, ui, data, platform, core; **never another feature** |
+| `ui/` | platform, core |
+| `data/` | platform, core |
+| `platform/` | core |
+| `core/` | core only |
+
+Two features that work together (the stopwatch and the rest timer, the set editor and
+the records) meet in a view, which wires one's events to the other's functions. A
+feature never reaches into another; what they share lives in a lower layer (the beep is
+`platform/sound.js`, not part of the stopwatch).
+
+## Inside a feature
+
+```
+features/sets/
+  logic.js       pure rules: no DOM, no storage, no network. Unit-tested with node.
+  editor.js      UI built on ui/ and core/; calls logic.js for every decision
+  settings.js    the feature's options, through core/store.js (when it has any)
+```
+
+- **Rules go in `logic.js`**, written as functions of plain data (a workout, an
+  exercise, its sets). If a rule needs the DOM to be tested, it is in the wrong file.
+- **UI modules stay thin:** build elements, read the user's input, call the logic, save
+  through `data/`.
+- **Settings are per feature**, kept on the device with `core/store.js`; the screen
+  Ajustes only shows them. Everything optional is off by default, and nothing is
+  required per set (sets are often entered together at the end of an exercise).
+
+## Platform
+
+`platform/native.js` is the only module that touches `window.Capacitor`. The rest of
+`platform/` builds on it with meaningful names (`haptic("success")`,
+`notifyAt(...)`), and every function works in a browser too (a no-op or the web API).
+Nothing above `platform/` checks for Capacitor; it asks `isNative` when it must show
+or hide an option.
+
+## Tests and checks
+
+| Kind | Where | Runs | Covers |
+| --- | --- | --- | --- |
+| Unit | `tests/js/*.test.mjs` | `node --test tests/js` | every `logic.js`, `core/format.js`, analysis |
+| Architecture | `tests/js/architecture.test.mjs` | same | every import resolves; the layer rules above |
+| UI | `tests/ui/*.test.mjs` | `node --test tests/ui` | flows in headless Chrome against a real server with a fresh database; native plugins mocked and their calls recorded |
+| API | `tests/*.py` | `uv run pytest` | server rules and endpoints |
+| Device | by hand, with the steps in each change | emulator or phone | what only Android shows: notifications, vibration, lock screen |
+
+Each feature lands with its unit tests and at least one UI test of its main flow.

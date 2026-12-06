@@ -2,13 +2,13 @@
 // again from the gallery (it is never uploaded), or on its own. Live angles, the main
 // angle along the hold, and the hold against your typical one. What to show comes from
 // the skill's `review` entry in ../skills.js and its detector's frameMetrics().
-import * as nav from "../nav.js";
-import { h } from "../dom.js";
-import { toast } from "../ui.js";
-import { fmtDate } from "../format.js";
-import { api, OfflineError } from "../api.js";
-import { SKILLS, skillOf, variantName } from "../skills.js";
-import { median, trackFrames } from "../analysis/pose.js";
+import * as nav from "../core/nav.js";
+import { h } from "../core/dom.js";
+import { toast } from "../ui/overlays.js";
+import { fmtDate } from "../core/format.js";
+import { api, OfflineError } from "../data/api.js";
+import { SKILLS, skillOf, variantName } from "../features/skills/skills.js";
+import { median, trackFrames } from "../features/skills/analysis/pose.js";
 
 const DAY = 86400000;
 const PAD_BEFORE_REPLAY = 1.5;  // "ver de nuevo" starts this long before the hold

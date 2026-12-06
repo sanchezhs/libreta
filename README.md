@@ -7,7 +7,9 @@ Registro de entrenos minimalista: rutina fija por días, series `reps × kg`, pr
 ```sh
 uv sync
 uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8090
-uv run pytest
+uv run pytest            # API and training rules
+node --test tests/js     # front-end rules and architecture
+node --test tests/ui     # flows in headless Chrome (needs Chrome and .venv)
 ```
 
 Datos en `data/libreta.db` (SQLite). Copia de seguridad: copiar ese archivo.
@@ -61,6 +63,11 @@ Against a local server: `adb reverse tcp:8090 tcp:8090` and set the server to
 
 ## Code layout
 
+The front end is layered (core → platform → data → ui → features → views → app.js),
+one folder per feature; the rules and how each part is tested are in
+[docs/architecture.md](docs/architecture.md), and `tests/js/architecture.test.mjs`
+enforces them.
+
 ```
 app/
   main.py          the FastAPI app: puts the API together, serves the PWA and /sw.js
@@ -68,26 +75,19 @@ app/
   api/             one module per area: home, routine, workouts (+ sync), holds, lab
   logic.py         training rules: deload weeks, last session, progress
   schema.sql, db.py
-  static/          the PWA (vanilla JS, no build step)
-    app.js, nav.js             router and navigation (back, titles)
-    dom.js, ui.js              h()/svg(); toast, sheet, dialog, help behind ⓘ
-    format.js                  dates, numbers, durations, sets as text
-    api.js                     server calls with a time limit and offline errors
-    offline.js                 save queue, local copy of open workouts, save status icon
-    charts.js, timer.js, theme.js
-    native.js                  Android app features (notifications, haptics, server address)
-    rest.js                    optional rest between sets: the bar above the tabs
-    reminder.js                Android app: daily reminder of the day's workout
-    skills.js                  static skills measured from video (Pino and its types)
-    views/                     one file per screen (a route): home, workout, progress,
-                               history, routine, settings, review
-    components/                pieces of screens: exercise-card, video-analysis, skill-card
-    app.css                    tokens → base → frame → components → one section per screen
-    analysis/                  pose → holds, angles and type (pure, tested with node);
-                               video.js runs MediaPipe on a video file
-    vendor/mediapipe/          model and runtime (scripts/fetch-mediapipe.sh), not in git
-    lab/                       posture lab: a test page, not part of the app
+  static/          the app (vanilla JS modules, no build step)
+    app.js         boot and router
+    core/          dom, formats, navigation, settings on the device (store.js)
+    platform/      the Android bridge (native.js), sound
+    data/          server calls (api.js), save queue, drafts and plan (offline.js)
+    ui/            overlays (toast, sheet, dialog), charts, theme
+    features/      records, rest, reminder, stopwatch, skills (video analysis, MediaPipe)
+    views/         one file per screen; views/workout/ holds the workout screen's parts
+    app.css        tokens → base → frame → components → one section per screen
+    vendor/        MediaPipe model and runtime (scripts/fetch-mediapipe.sh), not in git
+    lab/           posture lab: a test page, not part of the app
 mobile/            Android app (Capacitor): build-www.mjs copies app/static into the APK
-tests/             pytest (API, logic) and tests/js (node --test)
+tests/             pytest (API, logic); tests/js unit + architecture (node --test);
+                   tests/ui flows in headless Chrome (node --test tests/ui)
 scripts/           import_holds.py (offline analysis CSV), fetch-mediapipe.sh
 ```

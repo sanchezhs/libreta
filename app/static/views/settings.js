@@ -1,15 +1,15 @@
 // Ajustes (gear in the top bar, or the bottom of Rutina): theme, rest between sets,
 // deload weeks and, in the Android app, notifications and the server's address.
 // Rest, notifications and server are kept on this device; the rest, on the server.
-import { h } from "../dom.js";
-import { toast } from "../ui.js";
-import { api } from "../api.js";
-import { getTheme, setTheme } from "../theme.js";
-import { DEFAULT_SERVER, isNative, serverUrl, setServerUrl } from "../native.js";
-import { REST_CHOICES, restSettings, setRestSettings } from "../rest.js";
-import { reminderSettings, setReminderSettings } from "../reminder.js";
-import { setTimerNotify, timerNotify } from "../timer.js";
-import { fmtDur } from "../format.js";
+import { h } from "../core/dom.js";
+import { toast } from "../ui/overlays.js";
+import { api } from "../data/api.js";
+import { getTheme, setTheme } from "../ui/theme.js";
+import { DEFAULT_SERVER, isNative, serverUrl, setServerUrl } from "../platform/native.js";
+import { REST_CHOICES, restSettings, setRestSettings } from "../features/rest/rest.js";
+import { reminderSettings, setReminderSettings } from "../features/reminder/reminder.js";
+import { setTimerNotify, timerNotify } from "../features/stopwatch/stopwatch.js";
+import { fmtDur } from "../core/format.js";
 
 const intro = (title, text) => h("div", {}, h("h2", {}, title), h("p", { class: "muted small", style: "margin:4px 0 0" }, text));
 const check = (label, on, onchange, hint) => {

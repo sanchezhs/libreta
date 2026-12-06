@@ -1,8 +1,8 @@
-import { h } from "../dom.js";
-import { confirmDialog, toast } from "../ui.js";
-import { fmtDur, parseTargets } from "../format.js";
-import { api } from "../api.js";
-import * as nav from "../nav.js";
+import { h } from "../core/dom.js";
+import { confirmDialog, toast } from "../ui/overlays.js";
+import { fmtDur, parseTargets } from "../core/format.js";
+import { api } from "../data/api.js";
+import * as nav from "../core/nav.js";
 
 const WEEKDAYS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 

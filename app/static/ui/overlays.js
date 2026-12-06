@@ -1,5 +1,5 @@
 // Small shared UI pieces: toast, help behind ⓘ, bottom sheet, confirmation dialog.
-import { h } from "./dom.js";
+import { h } from "../core/dom.js";
 
 /**
  * A short message at the bottom. With { action, onAction } it carries a button (e.g.

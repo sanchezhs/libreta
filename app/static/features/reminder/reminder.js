@@ -6,24 +6,19 @@
 // what's done) and, past this week, from the routine. Every visit to Inicio
 // schedules them again, and starting a workout cancels today's.
 
-import { isNative, cancelNotify, notifyAt } from "./native.js";
-import { parseISO, todayISO } from "./format.js";
+import { isNative, cancelNotify, notifyAt } from "../../platform/native.js";
+import { parseISO, todayISO } from "../../core/format.js";
+import { stored, storedValue } from "../../core/store.js";
 
-const SKEY = "libreta.reminder.v1";
-const BKEY = "libreta.reminder.basis.v1";
 const DAYS = 14;
-const DEFAULTS = { on: false, time: "09:00" };
+const settings = stored("libreta.reminder.v1", { on: false, time: "09:00" });
+const basisStore = storedValue("libreta.reminder.basis.v1");   // the week and the routine, from Inicio
 
-export const remindersAvailable = isNative;
-
-export function reminderSettings() {
-  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SKEY)) }; } catch { return { ...DEFAULTS }; }
-}
+export const reminderSettings = settings.get;
 
 /** Save the settings and reschedule. Resolves false if notifications aren't allowed. */
 export async function setReminderSettings(patch) {
-  const s = { ...reminderSettings(), ...patch };
-  try { localStorage.setItem(SKEY, JSON.stringify(s)); } catch {}
+  settings.set(patch);
   return reschedule();
 }
 
@@ -44,7 +39,7 @@ export function updateReminders(home, plan) {
     if (d.weekday == null) continue;
     (basis.routine[d.weekday] ||= []).push({ name: d.name, exercises: d.exercises.map((e) => e.name) });
   }
-  try { localStorage.setItem(BKEY, JSON.stringify(basis)); } catch {}
+  basisStore.set(basis);
   reschedule();
 }
 
@@ -58,8 +53,7 @@ async function reschedule() {
   await cancelNotify(ALL_IDS);
   const s = reminderSettings();
   if (!s.on) return true;
-  let basis = null;
-  try { basis = JSON.parse(localStorage.getItem(BKEY)); } catch {}
+  const basis = basisStore.get();
   const [hh, mm] = s.time.split(":").map(Number);
   const alerts = [];
   const start = parseISO(todayISO());

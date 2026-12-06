@@ -5,39 +5,27 @@
 // or a throttled tab never loses seconds. A running timer is also kept in
 // localStorage: if the phone kills the app mid-hold, reopening the workout resumes it.
 
-import { h } from "./dom.js";
-import { sheet } from "./ui.js";
-import { fmtDur } from "./format.js";
-import { cancelNotify, keepAwake, notifyAt, onBackground, vibrate } from "./native.js";
+import { h } from "../../core/dom.js";
+import { stored } from "../../core/store.js";
+import { sheet } from "../../ui/overlays.js";
+import { fmtDur } from "../../core/format.js";
+import { cancelNotify, keepAwake, notifyAt, onBackground, vibrate } from "../../platform/native.js";
+import { beep } from "../../platform/sound.js";
 
 const KEY = "libreta.timer.v1";
 const NOTIFY_IDS = [7001, 7002, 7003, 7004];   // one per target; only one timer runs at a time
 const COUNTDOWN = 3;
 
 // Android app: notify when a target is reached with the screen off (Ajustes; on by default).
-const NKEY = "libreta.timer.notify";
-export const timerNotify = () => { try { return localStorage.getItem(NKEY) !== "0"; } catch { return true; } };
-export const setTimerNotify = (on) => { try { localStorage.setItem(NKEY, on ? "1" : "0"); } catch {} };
+const notifySetting = stored("libreta.stopwatch.v1", { notify: true });
+export const timerNotify = () => notifySetting.get().notify;
+export const setTimerNotify = (on) => notifySetting.set({ notify: on });
 
 export const runningTimer = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
 const keep = (t) => { try { localStorage.setItem(KEY, JSON.stringify(t)); } catch {} };
 const forget = () => { try { localStorage.removeItem(KEY); } catch {} };
 
-// ---------- sound, vibration, screen ----------
-let audio = null;
-export function beep(freq = 880, ms = 180) {
-  try {
-    audio ||= new (window.AudioContext || window.webkitAudioContext)();
-    if (audio.state === "suspended") audio.resume();
-    const o = audio.createOscillator(), g = audio.createGain();
-    o.frequency.value = freq;
-    g.gain.setValueAtTime(0.0001, audio.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.3, audio.currentTime + 0.01);
-    g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + ms / 1000);
-    o.connect(g).connect(audio.destination);
-    o.start(); o.stop(audio.currentTime + ms / 1000 + 0.02);
-  } catch {}
-}
+// ---------- vibration, screen ----------
 const buzz = (p) => vibrate(p);
 
 let lock = null;

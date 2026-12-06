@@ -6,31 +6,27 @@
 // Like the stopwatch, it is measured from a timestamp and kept in localStorage, so a
 // locked phone or a killed app doesn't lose it.
 
-import { h } from "./dom.js";
-import { fmtDur } from "./format.js";
-import { beep } from "./timer.js";
-import { cancelNotify, notifyAt, onBackground, vibrate } from "./native.js";
+import { h } from "../../core/dom.js";
+import { stored, storedValue } from "../../core/store.js";
+import { fmtDur } from "../../core/format.js";
+import { beep } from "../../platform/sound.js";
+import { cancelNotify, notifyAt, onBackground, vibrate } from "../../platform/native.js";
 
-const SKEY = "libreta.rest.settings.v1";
-const RKEY = "libreta.rest.v1";
 const NOTIFY_ID = 7101;
 export const REST_CHOICES = [60, 90, 120, 150, 180, 240, 300];
-const DEFAULTS = { secs: 0, auto: true, notify: true };   // secs 0 = off
+const settings = stored("libreta.rest.settings.v1", { secs: 0, auto: true, notify: true });   // secs 0 = off
+const running = storedValue("libreta.rest.v1");
 
-export function restSettings() {
-  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SKEY)) }; } catch { return { ...DEFAULTS }; }
-}
+export const restSettings = settings.get;
 export function setRestSettings(patch) {
-  const s = { ...restSettings(), ...patch };
-  try { localStorage.setItem(SKEY, JSON.stringify(s)); } catch {}
+  const s = settings.set(patch);
   if (!s.secs) stop();
   draw();
 }
 
 // { end (ms), total (s), label } while resting; null otherwise.
-let rest = null;
-try { rest = JSON.parse(localStorage.getItem(RKEY)); } catch {}
-const keep = () => { try { rest ? localStorage.setItem(RKEY, JSON.stringify(rest)) : localStorage.removeItem(RKEY); } catch {} };
+let rest = running.get();
+const keep = () => running.set(rest);
 
 let idle = false;        // the workout screen is open: offer a "start" button
 let doneAt = 0;          // when the last rest ended (shows "¡Listo!" for a moment)

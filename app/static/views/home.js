@@ -1,12 +1,12 @@
-import * as nav from "../nav.js";
-import { toT } from "../charts.js";
-import { h } from "../dom.js";
-import { sheet, toast } from "../ui.js";
-import { fmtDate, fmtKg, fmtSet, isFilled, parseISO, todayISO, unitOf } from "../format.js";
-import { api, uuid } from "../api.js";
-import { dropDraft, flush, getPlan, isQueued, openDrafts, putDraft, queueFinish, queueStart } from "../offline.js";
-import { sparkline } from "../charts.js";
-import { updateReminders } from "../reminder.js";
+import * as nav from "../core/nav.js";
+import { toT } from "../ui/charts.js";
+import { h } from "../core/dom.js";
+import { sheet, toast } from "../ui/overlays.js";
+import { fmtDate, fmtKg, fmtSet, isFilled, parseISO, todayISO, unitOf } from "../core/format.js";
+import { api, uuid } from "../data/api.js";
+import { dropDraft, flush, getPlan, isQueued, openDrafts, putDraft, queueFinish, queueStart } from "../data/offline.js";
+import { sparkline } from "../ui/charts.js";
+import { updateReminders } from "../features/reminder/reminder.js";
 
 const LETTERS = ["L", "M", "X", "J", "V", "S", "D"];
 const STATUS_TEXT = {

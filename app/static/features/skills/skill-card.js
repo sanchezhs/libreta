@@ -1,11 +1,11 @@
 // Progress card for one static skill (handstand, front lever...): weekly charts of the
 // holds measured from video. Everything skill-specific comes from the registry in
 // ../skills.js; this file only knows "holds with seconds and some metrics".
-import { h } from "../dom.js";
-import { withHelp } from "../ui.js";
-import { fmtDate } from "../format.js";
-import { dataTable, lineChart, toT } from "../charts.js";
-import { fmt } from "../skills.js";
+import { h } from "../../core/dom.js";
+import { withHelp } from "../../ui/overlays.js";
+import { fmtDate } from "../../core/format.js";
+import { dataTable, lineChart, toT } from "../../ui/charts.js";
+import { fmt } from "./skills.js";
 
 const DAY = 86400000;
 const GAP = 22 * DAY;  // weeks further apart than this are not joined by a line

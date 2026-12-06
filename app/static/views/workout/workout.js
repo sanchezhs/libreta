@@ -1,13 +1,14 @@
-import * as nav from "../nav.js";
-import { h } from "../dom.js";
-import { confirmDialog, sheet, toast } from "../ui.js";
-import { fmtDate, fmtDur, isFilled, todayISO } from "../format.js";
-import { api, OfflineError, uuid } from "../api.js";
-import { dropDraft, flush, getDraft, pendingOps, putDraft, queueFinish, queuePut } from "../offline.js";
-import { runningTimer } from "../timer.js";
-import { showRestIdle } from "../rest.js";
-import { reminderDone } from "../reminder.js";
-import { comparable, compareSets, exerciseCard, refSet } from "../components/exercise-card.js";
+import * as nav from "../../core/nav.js";
+import { h } from "../../core/dom.js";
+import { confirmDialog, sheet, toast } from "../../ui/overlays.js";
+import { fmtDate, fmtDur, isFilled, todayISO } from "../../core/format.js";
+import { api, OfflineError, uuid } from "../../data/api.js";
+import { dropDraft, flush, getDraft, pendingOps, putDraft, queueFinish, queuePut } from "../../data/offline.js";
+import { runningTimer } from "../../features/stopwatch/stopwatch.js";
+import { showRestIdle } from "../../features/rest/rest.js";
+import { reminderDone } from "../../features/reminder/reminder.js";
+import { exerciseCard } from "./exercise-card.js";
+import { comparable, compareSets, refSet } from "../../features/records/logic.js";
 
 export async function renderWorkout(wid) {
   let w = null;

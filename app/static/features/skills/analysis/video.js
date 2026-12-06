@@ -1,7 +1,7 @@
 // Pose landmarks for a whole video file, on the phone: the video never leaves it.
 // Loaded on demand: it pulls MediaPipe (~20 MB with the model, in vendor/mediapipe),
 // which stays outside the app shell the service worker keeps offline.
-import { FilesetResolver, PoseLandmarker } from "../vendor/mediapipe/vision_bundle.mjs";
+import { FilesetResolver, PoseLandmarker } from "../../../vendor/mediapipe/vision_bundle.mjs";
 
 const MAX_SIDE = 640;  // frames are scaled down to this before detection (as in the calibration)
 

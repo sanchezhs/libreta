@@ -1,14 +1,15 @@
 // One exercise of a workout: its sets (reps × kg, or time × kg), "last time", the
 // ↑/↓ against it, the stopwatch or the video analysis, delete with undo, and its menu.
-import * as nav from "../nav.js";
-import { h } from "../dom.js";
-import { sheet, toast } from "../ui.js";
-import { fmtDay, fmtDur, fmtKg, fmtSets, isFilled, parseDur, parseNum, parseTargets, unitOf } from "../format.js";
-import { api, OfflineError, uuid } from "../api.js";
-import { flush, getDraft, putDraft, queueDel, queuePut } from "../offline.js";
-import { openTimer } from "../timer.js";
-import { autoRest } from "../rest.js";
-import { SKILLS } from "../skills.js";
+import * as nav from "../../core/nav.js";
+import { h } from "../../core/dom.js";
+import { sheet, toast } from "../../ui/overlays.js";
+import { fmtDay, fmtDur, fmtKg, fmtSets, isFilled, parseDur, parseNum, parseTargets, unitOf } from "../../core/format.js";
+import { api, OfflineError, uuid } from "../../data/api.js";
+import { flush, getDraft, putDraft, queueDel, queuePut } from "../../data/offline.js";
+import { openTimer } from "../../features/stopwatch/stopwatch.js";
+import { autoRest } from "../../features/rest/rest.js";
+import { SKILLS } from "../../features/skills/skills.js";
+import { comparable, compareSets, refSet } from "../../features/records/logic.js";
 
 /** The skill variant of a video set ({ label, short }), if any. */
 const variantOf = (ex, s) => (s.variant ? SKILLS[ex.skill]?.variants[s.variant] : null);
@@ -23,30 +24,6 @@ function byType(ex, sets) {
   if (groups.size < 2 && !sets[0]?.variant) return [["", sets]];
   return [...groups].map(([k, g]) => [k ? `${variantOf(ex, g[0])?.short || k}:` : "", g]);
 }
-
-// ---- comparing with last time ----
-// A set "scores" by what matters for its kind: seconds for timed sets, estimated 1RM
-// (Epley) when both have weight, reps when neither does. Mixed (weight now, none
-// before) isn't comparable: no arrow rather than a misleading one.
-export function compareSets(s, ref, timed) {
-  if (!ref || !isFilled(s)) return 0;
-  if (timed) return s.seconds == null || ref.seconds == null ? 0 : Math.sign(s.seconds - ref.seconds);
-  if (s.reps == null || ref.reps == null) return 0;
-  const kg = s.weight_kg || 0, rkg = ref.weight_kg || 0;
-  if (kg > 0 && rkg > 0) {
-    const a = kg * (1 + s.reps / 30), b = rkg * (1 + ref.reps / 30);
-    return Math.abs(a - b) < 0.05 ? 0 : Math.sign(a - b);
-  }
-  return kg === 0 && rkg === 0 ? Math.sign(s.reps - ref.reps) : 0;
-}
-// The set to compare with: the same position last time, counting only sets of the
-// same type (a free handstand isn't compared with one against the wall).
-const sameType = (a, b) => (a.variant ?? null) === (b.variant ?? null);
-export const refSet = (ex, s) => {
-  const i = ex.sets.filter((x) => sameType(x, s)).indexOf(s);
-  return i < 0 ? undefined : ex.last?.sets?.filter((x) => sameType(x, s))[i];
-};
-export const comparable = (w, ex) => !w.is_deload && ex.last?.sets?.length;
 
 export function exerciseCard(w, ex, timers) {
   const timed = ex.kind === "time";
@@ -226,7 +203,7 @@ export function exerciseCard(w, ex, timers) {
   const fromVideo = timed && SKILLS[ex.skill]?.detector;
   const videoBtn = timed ? h("button", {
     class: fromVideo ? "primary block" : "ghost small",
-    onclick: async () => (await import("./video-analysis.js")).openVideoAnalysis(w, ex),
+    onclick: async () => (await import("../../features/skills/video-analysis.js")).openVideoAnalysis(w, ex),
   }, fromVideo ? "Analizar vídeos" : "Registrar con vídeo") : null;
   if (fromVideo) addBtn.className = "ghost block";
 

@@ -1,6 +1,6 @@
 // Small SVG chart kit: time-scaled line chart (crosshair + tooltip) and column chart.
 // Text always uses text tokens; marks carry the series color.
-import { h, svg } from "./dom.js";
+import { h, svg } from "../core/dom.js";
 
 const DAY = 86400000;
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];

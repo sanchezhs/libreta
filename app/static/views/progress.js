@@ -1,10 +1,10 @@
-import { h } from "../dom.js";
-import { withHelp } from "../ui.js";
-import { fmtDate, fmtDur, fmtKg, fmtSet, todayISO, unitOf } from "../format.js";
-import { api } from "../api.js";
-import { columnChart, dataTable, lineChart, toT } from "../charts.js";
-import { drawSkill } from "../components/skill-card.js";
-import { SKILLS, skillOf } from "../skills.js";
+import { h } from "../core/dom.js";
+import { withHelp } from "../ui/overlays.js";
+import { fmtDate, fmtDur, fmtKg, fmtSet, todayISO, unitOf } from "../core/format.js";
+import { api } from "../data/api.js";
+import { columnChart, dataTable, lineChart, toT } from "../ui/charts.js";
+import { drawSkill } from "../features/skills/skill-card.js";
+import { SKILLS, skillOf } from "../features/skills/skills.js";
 
 const RANGES = [["1m", "1 mes", 31], ["3m", "3 meses", 92], ["6m", "6 meses", 183], ["1a", "1 año", 366], ["todo", "Todo", null]];
 const SERIES = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)"];

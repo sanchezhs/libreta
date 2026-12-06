@@ -1,6 +1,6 @@
 // Talking to the server: api() with a time limit and a clear "Sin conexión" error.
-import { todayISO } from "./format.js";
-import { isNative, serverUrl } from "./native.js";
+import { todayISO } from "../core/format.js";
+import { isNative, serverUrl } from "../platform/native.js";
 
 // fetch with a time limit: in a gym with one bar of signal a request can hang for
 // minutes, and the app must not freeze waiting for it. Paths like "/api/..." go to

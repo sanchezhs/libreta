@@ -1,12 +1,13 @@
-import { h } from "./dom.js";
-import { toast } from "./ui.js";
-import { flush, initQueue } from "./offline.js";
-import * as nav from "./nav.js";
-import { applyTheme } from "./theme.js";
-import { initNative, isNative } from "./native.js";
-import { initRest, showRestIdle } from "./rest.js";
+import { h } from "./core/dom.js";
+import { toast } from "./ui/overlays.js";
+import { flush, initQueue } from "./data/offline.js";
+import { initSaveStatus } from "./views/save-status.js";
+import * as nav from "./core/nav.js";
+import { applyTheme } from "./ui/theme.js";
+import { initNative, isNative } from "./platform/native.js";
+import { initRest, showRestIdle } from "./features/rest/rest.js";
 import { renderHome } from "./views/home.js";
-import { renderWorkout } from "./views/workout.js";
+import { renderWorkout } from "./views/workout/workout.js";
 import { renderHistory, renderExercise } from "./views/history.js";
 import { renderRoutine } from "./views/routine.js";
 import { renderSettings } from "./views/settings.js";
@@ -114,6 +115,7 @@ if ("serviceWorker" in navigator && window.isSecureContext && !isNative) {
   });
 }
 window.addEventListener("hashchange", route);
+initSaveStatus();
 initQueue();
 route();
 

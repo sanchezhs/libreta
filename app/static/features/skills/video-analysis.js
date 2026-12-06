@@ -2,14 +2,14 @@
 // The video is analysed on the phone (MediaPipe) and never uploaded. Each hold the
 // detector finds becomes a set of the exercise (seconds) and a skill hold with its
 // angles (Progress → skill card). Analysing the same video again updates, not duplicates.
-import * as nav from "../nav.js";
-import { h } from "../dom.js";
-import { sheet, toast } from "../ui.js";
-import { isFilled } from "../format.js";
-import { api, OfflineError } from "../api.js";
-import { flush, getDraft, putDraft, queueDel, queuePut } from "../offline.js";
-import { SKILLS, fmt, variantName } from "../skills.js";
-import { makeTrack } from "../analysis/pose.js";
+import * as nav from "../../core/nav.js";
+import { h } from "../../core/dom.js";
+import { sheet, toast } from "../../ui/overlays.js";
+import { isFilled } from "../../core/format.js";
+import { api, OfflineError } from "../../data/api.js";
+import { flush, getDraft, putDraft, queueDel, queuePut } from "../../data/offline.js";
+import { SKILLS, fmt, variantName } from "./skills.js";
+import { makeTrack } from "./analysis/pose.js";
 
 const stemOf = (name) => name.replace(/\.[^.]+$/, "").replace(/[^\w.-]+/g, "_").slice(0, 80);
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -99,7 +99,7 @@ export function openVideoAnalysis(w, ex) {
     const awake = keepScreenOn();
     const t0 = Date.now();
     try {
-      const [{ openVideo }, detector] = await Promise.all([import("../analysis/video.js"), SKILLS[ex.skill].detector()]);
+      const [{ openVideo }, detector] = await Promise.all([import("./analysis/video.js"), SKILLS[ex.skill].detector()]);
       for (const [i, file] of files.entries()) {
         which.textContent = n > 1 ? `Vídeo ${i + 1} de ${n} · ${file.name}` : file.name;
         const v = { file, stem: stemOf(file.name), holds: [], error: null };
