@@ -27,7 +27,7 @@ function restCard() {
     .map(([v, t]) => h("option", { value: v, selected: v === s.secs }, t)));
   const more = h("div", { class: "stack", style: "gap:10px" },
     check("Empezar solo al apuntar una serie", s.auto, (on) => setRestSettings({ auto: on }),
-      "Si no, se empieza a mano desde el entreno."),
+      "Si no, se empieza a mano desde la barra del entreno."),
     isNative ? check("Avisar al terminar con el móvil bloqueado", s.notify, (on) => setRestSettings({ notify: on })) : null);
   more.hidden = !s.secs;
   sel.addEventListener("change", () => {

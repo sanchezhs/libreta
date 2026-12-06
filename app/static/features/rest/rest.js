@@ -14,7 +14,9 @@ import { cancelNotify, notifyAt, onBackground, vibrate } from "../../platform/na
 
 const NOTIFY_ID = 7101;
 export const REST_CHOICES = [60, 90, 120, 150, 180, 240, 300];
-const settings = stored("libreta.rest.settings.v1", { secs: 0, auto: true, notify: true });   // secs 0 = off
+// secs 0 = off. auto: start by itself when a set is logged; off by default, since sets
+// are often typed in together at the end of an exercise.
+const settings = stored("libreta.rest.settings.v1", { secs: 0, auto: false, notify: true });
 const running = storedValue("libreta.rest.v1");
 
 export const restSettings = settings.get;
