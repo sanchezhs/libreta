@@ -469,7 +469,7 @@ body.has-rest .toast { bottom: calc(144px + env(safe-area-inset-bottom)); }
 .pad-foot button { min-height: 52px; }
 .pad-foot:has(.pad-next[hidden]) .pad-done { grid-column: 1 / -1; }
 body.has-pad { padding-bottom: calc(var(--pad-h, 340px) + 16px); }
-body.has-pad .tabs, body.has-pad .rest-bar { visibility: hidden; }
+body.has-pad .tabs, body.has-pad .rest-bar, body.keyboard .tabs, body.keyboard .rest-bar { visibility: hidden; }
 input[inputmode="none"] { caret-color: transparent; }
 input[inputmode="none"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 
@@ -491,3 +491,11 @@ button.ex-done { font-size: 1.15rem; color: var(--muted); margin-top: -6px; }
 button.ex-done[aria-pressed="true"] { color: var(--good); }
 .ex-card.done { gap: 4px; padding-top: 10px; padding-bottom: 10px; }
 .ex-card.done .ex-title a { color: var(--text-2); }
+
+/* ---------- name suggestions (ui/suggest.js): in the page, under the field ---------- */
+.suggest { display: grid; margin-top: -2px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface); overflow: hidden; }
+.suggest-item { justify-content: flex-start; min-height: 44px; padding: 0 12px; border: 0; border-radius: 0;
+  background: transparent; color: var(--text); text-align: left; font-weight: 400; }
+.suggest-item + .suggest-item { border-top: 1px solid var(--border); }
+.suggest-item:active { background: var(--surface-2); }

@@ -3,6 +3,7 @@ import { confirmDialog, toast } from "../ui/overlays.js";
 import { fmtDur, parseTargets } from "../core/format.js";
 import { api } from "../data/api.js";
 import * as nav from "../core/nav.js";
+import { suggest } from "../ui/suggest.js";
 
 const WEEKDAYS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 
@@ -15,7 +16,6 @@ export async function renderRoutine() {
   const { days, exercises } = await api("/api/routine");
   active = null;
   exercisesByName = new Map(exercises.map((e) => [e.name.toLowerCase(), e]));
-  const names = h("datalist", { id: "ex-names" }, exercises.map((e) => h("option", { value: e.name })));
   const list = h("div", { class: "stack", style: "gap:12px" });
   for (const d of days) list.append(dayCard(d));
 
@@ -29,7 +29,6 @@ export async function renderRoutine() {
   }, "+ Añadir día");
 
   return [
-    names,
     h("h1", {}, "Rutina"),
     days.length ? null : h("p", { class: "muted", style: "margin:0" },
       "Crea un día por cada entreno de tu semana (p. ej. «Torso A» el miércoles) con sus ejercicios principales."),
@@ -109,7 +108,7 @@ function dayEditor(day, card, { cancel }) {
 
   const drawExercises = () => {
     exList.replaceChildren(...state.exercises.map((e, i) => {
-      const n = h("input", { value: e.name, list: "ex-names", "aria-label": "Ejercicio" });
+      const n = h("input", { value: e.name, "aria-label": "Ejercicio" });
       const sets = h("input", { value: e.target_sets ?? "", inputmode: "numeric", placeholder: "–" });
       const timed = e.kind === "time";
       const reps = h("input", { value: e.target_reps ?? "", placeholder: timed ? "30-45s" : "8-10" });
@@ -140,12 +139,16 @@ function dayEditor(day, card, { cancel }) {
           h("label", {}, h("span", {}, timed ? "Tiempo objetivo" : "Reps objetivo"), reps),
           h("div", { class: "moves" },
             h("button", { class: "ghost", "aria-label": `Subir ${e.name}`, disabled: i === 0, onclick: () => move(-1) }, "↑"),
-            h("button", { class: "ghost", "aria-label": `Bajar ${e.name}`, disabled: i === state.exercises.length - 1, onclick: () => move(1) }, "↓"))));
+            h("button", { class: "ghost", "aria-label": `Bajar ${e.name}`, disabled: i === state.exercises.length - 1, onclick: () => move(1) }, "↓"))),
+        suggest(n, { names: () => otherNames(e) }));
     }));
   };
   drawExercises();
 
-  const newEx = h("input", { placeholder: "Añadir ejercicio…", list: "ex-names", "aria-label": "Nuevo ejercicio" });
+  // known exercises not already in this day (the one being renamed doesn't count)
+  const otherNames = (except) => [...exercisesByName.values()].map((x) => x.name)
+    .filter((nm) => !state.exercises.some((x) => x !== except && x.name.trim().toLowerCase() === nm.toLowerCase()));
+  const newEx = h("input", { placeholder: "Añadir ejercicio…", "aria-label": "Nuevo ejercicio" });
   const addForm = h("form", {
     class: "row nowrap", onsubmit: (ev) => {
       ev.preventDefault();
@@ -157,6 +160,8 @@ function dayEditor(day, card, { cancel }) {
       markDirty(); drawExercises(); newEx.focus();
     },
   }, newEx, h("button", { type: "submit" }, "Añadir"));
+  // picking a known exercise adds it at once
+  const newSuggest = suggest(newEx, { names: () => otherNames(null), onPick: () => addForm.requestSubmit() });
 
   saveBtn.addEventListener("click", async () => {
     const body = {
@@ -204,7 +209,7 @@ function dayEditor(day, card, { cancel }) {
   card.replaceChildren(
     h("div", { class: "eyebrow" }, day.id == null ? "Nuevo día" : "Editando"),
     name, weekday,
-    exList, addForm,
+    exList, addForm, newSuggest,
     h("div", { class: "edit-actions" }, cancelBtn, saveBtn),
     del);
   card.classList.add("editing");

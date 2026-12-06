@@ -108,6 +108,24 @@ applyTheme();   // also sets the browser bar color for a forced theme
 const topbarEl = document.querySelector(".topbar");
 const measureTopbar = () => document.documentElement.style.setProperty("--topbar-h", `${topbarEl.offsetHeight}px`);
 new ResizeObserver(measureTopbar).observe(topbarEl);
+
+// With the keyboard up, the screen shrinks (the Android app resizes, the browser's
+// visual viewport shrinks): hide the tabs and the rest bar, as Android apps do, so
+// the field and what's under it (suggestions) keep the room.
+let fullHeight = 0;
+const keyboardCheck = () => {
+  const h = window.visualViewport?.height ?? innerHeight;
+  const typing = document.activeElement?.matches?.("input:not([type=checkbox]):not([type=radio]), textarea")
+    && document.activeElement.getAttribute("inputmode") !== "none";   // the app's pad isn't a keyboard
+  if (!typing || h > fullHeight) fullHeight = h;   // the height with no keyboard
+  document.body.classList.toggle("keyboard", !!typing && h < fullHeight - 120);
+};
+window.visualViewport?.addEventListener("resize", keyboardCheck);
+window.addEventListener("resize", keyboardCheck);
+document.addEventListener("focusin", keyboardCheck);
+document.addEventListener("focusout", () => setTimeout(keyboardCheck));
+screen.orientation?.addEventListener("change", () => { fullHeight = 0; setTimeout(keyboardCheck, 300); });
+keyboardCheck();
 nav.setRenderer(route);
 
 // When the connection comes back, swap saved data for fresh data, unless you are

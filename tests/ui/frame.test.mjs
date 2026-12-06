@@ -54,3 +54,22 @@ test("without a saved copy (the browser) Inicio waits for the server as before",
     assert.match(await web.text(), /Torso/);
   } finally { await web.close(); }
 });
+
+test("the tabs hide while the keyboard is up, and come back after", { skip: !canRun }, async () => {
+  const kb = await startApp({ height: 800 });
+  try {
+    await kb.open("#/rutina");
+    await kb.tap("+ Añadir día");
+    const tabsHidden = () => kb.eval(`return getComputedStyle(document.querySelector(".tabs")).visibility === "hidden"`);
+    await kb.eval(`document.querySelector('input[aria-label="Nombre del día"]').focus(); return 1`);
+    assert.equal(await tabsHidden(), false);                       // focused, no keyboard yet
+    await kb.resize(800 - 300);                                     // the keyboard takes 300 px
+    await kb.waitFor(`return document.body.classList.contains("keyboard")`);
+    assert.equal(await tabsHidden(), true);
+    await kb.resize(800);                                           // keyboard down
+    await kb.waitFor(`return !document.body.classList.contains("keyboard")`);
+    await kb.eval(`document.activeElement.blur(); return 1`);
+    await kb.resize(500);                                           // smaller window, nothing focused
+    assert.equal(await kb.eval(`return document.body.classList.contains("keyboard")`), false);
+  } finally { await kb.close(); }
+});

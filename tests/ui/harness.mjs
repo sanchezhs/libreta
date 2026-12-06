@@ -98,7 +98,8 @@ async function seed(base) {
 }
 
 // ---------- the app ----------
-export async function startApp({ native = true, width = 412, height = 915 } = {}) {
+export async function startApp({ native = true, width = 412, height: startHeight = 915 } = {}) {
+  let height = startHeight;
   const dir = mkdtempSync(join(tmpdir(), "libreta-ui-"));
   const port = await freePort(), cdpPort = await freePort();
   const base = `http://127.0.0.1:${port}`;
@@ -190,6 +191,12 @@ export async function startApp({ native = true, width = 412, height = 915 } = {}
         el.dispatchEvent(new Event("change", { bubbles: true })); el.blur(); return true;`);
       if (!ok) throw new Error(`no input: ${sel}`);
       await sleep(80);
+    },
+    /** Change the viewport height, as the keyboard does in the Android app. */
+    async resize(h) {
+      height = h;
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
+      await sleep(150);
     },
     calls: (plugin) => evaluate(`return (window.__calls || []).filter((c) => ${plugin ? `c.plugin === ${JSON.stringify(plugin)}` : "true"})`),
     clearCalls: () => evaluate(`window.__calls = []; return true`),
