@@ -7,6 +7,9 @@ import { api, savedJSON, uuid } from "../data/api.js";
 import { dropDraft, flush, getPlan, isQueued, openDrafts, putDraft, queueFinish, queueStart, savedPlan } from "../data/offline.js";
 import { sparkline } from "../ui/charts.js";
 import { updateReminders } from "../features/reminder/reminder.js";
+import { skillsHome } from "../features/skills/home-card.js";
+import { requestPractice } from "../features/skills/practice.js";
+import { nativePose } from "../features/skills/analysis/engine.js";
 
 const LETTERS = ["L", "M", "X", "J", "V", "S", "D"];
 const STATUS_TEXT = {
@@ -29,6 +32,14 @@ export async function start(dayId) {
   });
   queueStart(wid, { date, routine_day_id: dayId ?? null });
   location.hash = `#/w/${wid}`;
+}
+
+// "Practicar" a skill: in today's open workout, or today's routine day, or else a
+// free workout; the workout screen then opens the camera (features/skills/practice.js).
+function practise(data, slug) {
+  requestPractice(slug);
+  if (data.due.kind === "open") location.hash = `#/w/${data.due.workout.id}`;
+  else start(data.due.kind === "today" ? data.due.day.id : null);
 }
 
 function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
@@ -84,6 +95,7 @@ function buildHome(data, plan, { quiet = false } = {}) {
   out.push(dueCard(data));
   out.push(pendingCard(data));
   out.push(deloadCard(data));
+  out.push(skillsHome(today, { practise: nativePose() ? (slug) => practise(data, slug) : null }));
   out.push(weekCard(data));
   out.push(progressCard(data));
   return out;

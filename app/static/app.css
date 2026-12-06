@@ -545,3 +545,9 @@ html.live-on body > *:not(.live) { visibility: hidden !important; }
 .live-mode.on { color: #facc15; background: rgb(0 0 0 / .45); }
 .live-tally { font-size: .95rem; background: rgb(0 0 0 / .4); border-radius: 999px; padding: 2px 10px; }
 .live-note { opacity: .85; font-size: .85em; }
+
+/* ---------- Inicio: skills (features/skills/home-card.js) ---------- */
+.skill-home { gap: 10px; }
+.skill-home h2 { margin: 0; }
+.skill-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; }
+.skill-stat-value { font-size: 1.35rem; font-weight: 700; }

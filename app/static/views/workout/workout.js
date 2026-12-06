@@ -11,6 +11,7 @@ import { exerciseCard } from "./exercise-card.js";
 import { comparable, compareSets, refSet } from "../../features/records/logic.js";
 import { doneSet, setDone } from "../../features/session/done.js";
 import { sessionBar } from "./session-bar.js";
+import { skillExercise, takePractice } from "../../features/skills/practice.js";
 
 export async function renderWorkout(wid) {
   let w = null;
@@ -86,6 +87,9 @@ export async function renderWorkout(wid) {
       },
     }, "Terminar entreno"));
   }
+  const practice = w.status === "open" ? takePractice() : null;
+  if (practice) setTimeout(() => practise(w, practice));
+
   root.append(h("button", {
     class: "ghost danger block", onclick: async () => {
       const n = w.exercises.reduce((a, e) => a + e.sets.filter(isFilled).length, 0);
@@ -151,6 +155,37 @@ function mergePending(w) {
 }
 
 
+/**
+ * Add exercise `ex` to workout `w` (the phone's copy and the server): it sticks with
+ * one empty set. Returns the exercise as the workout holds it, with that set.
+ */
+async function putInWorkout(w, ex) {
+  const set = { id: uuid(), workout_id: w.id, exercise_id: ex.id, position: 0, reps: null, seconds: null, weight_kg: null };
+  const entry = { id: ex.id, name: ex.name, kind: ex.kind || "reps", skill: ex.skill ?? null, skill_variant: ex.skill_variant ?? null,
+    target_sets: null, target_reps: null, sets: [], last: null, suggestion: null };
+  const draft = getDraft(w.id);
+  if (draft && !draft.exercises.some((e) => e.id === ex.id)) {
+    draft.exercises.push({ ...entry });
+    putDraft(draft);
+  }
+  queuePut(set.id, { workout_id: w.id, exercise_id: ex.id, position: 0, reps: null, seconds: null, weight_kg: null });
+  await flush();
+  return { ...entry, sets: [set] };
+}
+
+// "Practicar" from Inicio: the skill's exercise in this workout (added if missing),
+// then the live camera.
+async function practise(w, slug) {
+  let ex = w.exercises.find((e) => e.skill === slug);
+  if (!ex) {
+    try { ex = await putInWorkout(w, await skillExercise(slug)); }
+    catch (e) { toast(e instanceof OfflineError ? "Sin conexión: añadir el ejercicio necesita internet." : e.message); return; }
+    w.exercises.push(ex);
+    rerender();
+  }
+  (await import("../../features/skills/live-session.js")).openLive(w, ex);
+}
+
 async function addExercise(w) {
   const { exercises } = await api("/api/routine");
   const inWorkout = new Set(w.exercises.map((e) => e.id));
@@ -161,14 +196,7 @@ async function addExercise(w) {
       try { ex = await api("/api/exercises", { method: "POST", body: { name: picked.name, kind: timedBox.checked ? "time" : "reps" } }); }
       catch (e) { toast(e instanceof OfflineError ? "Sin conexión: elige uno de la lista; los nuevos necesitan internet." : e.message); return; }
     }
-    const draft = getDraft(w.id);
-    if (draft && !draft.exercises.some((e) => e.id === ex.id)) {
-      draft.exercises.push({ id: ex.id, name: ex.name, kind: ex.kind || "reps", target_sets: null, target_reps: null, sets: [], last: null, suggestion: null });
-      putDraft(draft);
-    }
-    // One empty set so the exercise sticks to this workout.
-    queuePut(uuid(), { workout_id: w.id, exercise_id: ex.id, position: 0, reps: null, seconds: null, weight_kg: null });
-    await flush();
+    await putInWorkout(w, ex);
     await close();
     rerender();
   };
