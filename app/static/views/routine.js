@@ -34,7 +34,6 @@ export async function renderRoutine() {
       "Crea un día por cada entreno de tu semana (p. ej. «Torso A» el miércoles) con sus ejercicios principales."),
     list,
     addBtn,
-    h("a", { class: "settings-link", href: "#/ajustes" }, h("span", {}, "Ajustes (descargas, tema)"), h("span", { "aria-hidden": "true" }, "›")),
   ];
 }
 

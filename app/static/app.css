@@ -428,9 +428,6 @@ body.has-rest .toast { bottom: calc(144px + env(safe-area-inset-bottom)); }
 .rt-target { color: var(--muted); font-size: .9rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .day-card.editing { border-color: var(--accent); gap: 10px; }
 .edit-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.settings-link { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); }
-.settings-link span:last-child { color: var(--muted); font-size: 1.3rem; line-height: 1; }
 .ex-edit { display: grid; gap: 6px; padding: 10px 0; border-top: 1px solid var(--border); }
 .ex-edit:first-child { border-top: 0; padding-top: 0; }
 .ex-name { display: flex; align-items: center; gap: 4px; }
