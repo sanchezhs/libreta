@@ -9,12 +9,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from .api import holds, home, lab, routine, workouts
+from .api import app_update, holds, home, lab, routine, workouts
 
 STATIC = Path(__file__).parent / "static"
 
 app = FastAPI(title="Libreta")
-for module in (home, routine, workouts, holds, lab):
+for module in (home, routine, workouts, holds, lab, app_update):
     app.include_router(module.router)
 
 # The Android app (mobile/) loads its files from the APK, served at https://localhost

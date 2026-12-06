@@ -8,6 +8,7 @@ import { dropDraft, flush, getPlan, isQueued, openDrafts, putDraft, queueFinish,
 import { sparkline } from "../ui/charts.js";
 import { updateReminders } from "../features/reminder/reminder.js";
 import { skillsHome } from "../features/skills/home-card.js";
+import { updateBanner } from "../features/update/update.js";
 import { requestPractice } from "../features/skills/practice.js";
 import { nativePose } from "../features/skills/analysis/engine.js";
 
@@ -91,6 +92,7 @@ function buildHome(data, plan, { quiet = false } = {}) {
     return out;
   }
 
+  out.push(updateBanner());   // the Android app, when a newer one is published
   // Three blocks, in the order they're used: today, the week, progress.
   const due = dueCard(data);
   due.append(...[deloadNote(data), staleRows(data)].filter(Boolean));

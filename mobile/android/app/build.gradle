@@ -7,14 +7,24 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
+// The version comes from git: versionCode = number of commits (it only grows, so the
+// app can tell a newer APK: npm run publish), versionName = "1.<count> (<commit>)".
+def git = { List<String> cmd ->
+    try {
+        providers.exec { commandLine(cmd); ignoreExitValue = true }.standardOutput.asText.get().trim()
+    } catch (ignored) { "" }
+}
+def commits = (git(["git", "rev-list", "--count", "HEAD"]) ?: "1").toInteger()
+def commit = git(["git", "rev-parse", "--short", "HEAD"]) ?: "dev"
+
 android {
     namespace = "com.sanchezhs.libreta"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "com.sanchezhs.libreta"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode commits
+        versionName "1.${commits} (${commit})"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // MediaPipe's native code (~15 MB an ABI) only for phones; the emulator's x86_64
         // with -Pemulator (npm run apk:emu)

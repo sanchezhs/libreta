@@ -554,3 +554,5 @@ html.live-on body > *:not(.live) { visibility: hidden !important; }
 .deload-note { background: var(--deload-soft); border: 0; border-radius: 12px; padding: 10px 12px; }
 .warn { color: var(--bad); }
 .week-pending { display: grid; gap: 2px; border-top: 1px solid var(--border); padding-top: 8px; }
+.update-box:empty { display: none; }
+.update-card { border-color: var(--accent); }

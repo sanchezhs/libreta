@@ -5,7 +5,8 @@ import { h } from "../core/dom.js";
 import { toast } from "../ui/overlays.js";
 import { api } from "../data/api.js";
 import { getTheme, setTheme } from "../ui/theme.js";
-import { DEFAULT_SERVER, isNative, serverUrl, setServerUrl } from "../platform/native.js";
+import { DEFAULT_SERVER, appVersion, isNative, openExternal, serverUrl, setServerUrl } from "../platform/native.js";
+import { newerApp } from "../features/update/update.js";
 import { REST_CHOICES, restSettings, setRestSettings } from "../features/rest/rest.js";
 import { reminderSettings, setReminderSettings } from "../features/reminder/reminder.js";
 import { setTimerNotify, timerNotify } from "../features/stopwatch/stopwatch.js";
@@ -135,7 +136,25 @@ function serverCard() {
       h("h2", {}, "Servidor"),
       h("p", { class: "muted small", style: "margin:4px 0 0" }, "Dónde se guardan los entrenos. Con Tailscale activo en el móvil.")),
     h("label", { class: "field" }, "Dirección", input),
-    h("button", { onclick: save }, "Guardar"));
+    h("button", { onclick: save }, "Guardar"),
+    versionRow());
+}
+
+// The installed version, and whether the server has a newer one (npm run publish).
+function versionRow() {
+  const label = h("span", { class: "muted small" }, "Versión …");
+  appVersion().then((v) => { label.textContent = v ? `Versión ${v.name}` : ""; });
+  const row = h("div", { class: "row between", style: "border-top:1px solid var(--border);padding-top:10px" }, label);
+  const check = h("button", { class: "ghost small", onclick: async () => {
+    check.disabled = true;
+    const latest = await newerApp();
+    check.disabled = false;
+    if (!latest) { toast("Tienes la última versión"); return; }
+    check.replaceWith(h("button", { class: "primary small", onclick: () => openExternal(`${serverUrl()}/download/libreta.apk`) },
+      `Descargar ${latest.version_name}`));
+  } }, "Buscar actualización");
+  row.append(check);
+  return row;
 }
 
 export async function renderSettings() {

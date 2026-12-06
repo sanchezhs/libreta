@@ -152,6 +152,7 @@ export async function startApp({ native = true, width = 412, height: startHeight
   let loads = 0;
   const app = {
     base, data, errors,
+    dir,   // the server's data folder (its database is test.db)
     eval: evaluate,
     /** Text of the current screen (#view), or of a selector. */
     text: (sel = "#view") => evaluate(`return document.querySelector(${JSON.stringify(sel)})?.innerText ?? null`),

@@ -35,6 +35,8 @@ self.addEventListener("fetch", (event) => {
   // posture lab, are not part of the app and go to the network; so does MediaPipe
   // (vendor/, ~20 MB), only needed to analyse a video, which takes a connection anyway.
   if (url.pathname.startsWith("/static/lab/") || url.pathname.startsWith("/static/vendor/")) return;
+  // the Android app's APK: a download, never the app's page nor cached
+  if (url.pathname.startsWith("/download/")) return;
   if (req.mode === "navigate") { event.respondWith(shell("/", req)); return; }
   if (url.pathname.startsWith("/static/")) event.respondWith(shell(url.pathname, req));
 });

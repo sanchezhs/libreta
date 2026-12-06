@@ -466,3 +466,18 @@ def test_removing_a_day_keeps_its_workouts_unless_asked(client):
     assert client.get(f"/api/workouts/{gone}").status_code == 404
     left = client.get("/api/holds").json()
     assert [hd["video"] for hd in left["holds"]] == ["v1"] and [a["video"] for a in left["attempts"]] == ["v1"]
+
+
+def test_app_update_latest_and_download(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("LIBRETA_DB", str(tmp_path / "libreta.db"))
+    assert client.get("/api/app/latest").status_code == 404           # nothing published yet
+    assert client.get("/download/libreta.apk").status_code == 404
+    (tmp_path / "apk").mkdir()
+    (tmp_path / "apk" / "libreta.apk").write_bytes(b"PK fake apk")
+    (tmp_path / "apk" / "latest.json").write_text(
+        '{"version_code": 42, "version_name": "1.42 (abc1234)", "size": 11, "published": "2026-12-06T20:00:00", "sha256": "x"}')
+    assert client.get("/api/app/latest").json() == {
+        "version_code": 42, "version_name": "1.42 (abc1234)", "size": 11, "published": "2026-12-06T20:00:00"}
+    r = client.get("/download/libreta.apk")
+    assert r.content == b"PK fake apk"
+    assert r.headers["content-type"] == "application/vnd.android.package-archive"

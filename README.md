@@ -70,6 +70,24 @@ The build needs the pose model: `scripts/fetch-mediapipe.sh` once (it fills
 Against a local server: `adb reverse tcp:8090 tcp:8090` and set the server to
 `http://localhost:8090` (debug builds allow plain http to localhost only).
 
+### Updates without a cable
+
+`npm run publish` builds the APK of the current commit (refuses uncommitted
+changes) and copies it, with its `latest.json`, to the server's data folder, next
+to the database (`<data>/apk/`). The target is `mobile/publish.txt` (one line,
+`host:folder` for scp, not in git). The app asks `GET /api/app/latest` and, when the
+server has a newer one, Inicio shows "Nueva versión" (Ajustes also has "Buscar
+actualización"): the phone's browser downloads `/download/libreta.apk` and Android
+installs it over the app, keeping its data.
+
+- The version is the commit count (`versionCode`) and `1.<count> (<commit>)`
+  (`versionName`), from git in `android/app/build.gradle`.
+- Updates need the same signing key as the installed app: the debug key in
+  `~/.android/debug.keystore` of the machine that builds. Keep a copy of it: with
+  another key, Android refuses the update (uninstall first, losing local settings).
+- The first time, Android asks to allow installing from the browser; Play Protect
+  warns about an unknown developer ("More details" → "Install anyway").
+
 ## Code layout
 
 The front end is layered (core → platform → data → ui → features → views → app.js),

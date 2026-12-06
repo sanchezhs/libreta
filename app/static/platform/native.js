@@ -123,6 +123,23 @@ export function onBackground(cb) {
   return () => { document.removeEventListener("visibilitychange", vis); subs.forEach((s) => s.remove()); };
 }
 
+// ---------- app version ----------
+/** The installed app: { code (versionCode, grows with each commit), name }, or null
+ *  outside the app. */
+export async function appVersion() {
+  const app = plugin("App");
+  if (!app) return null;
+  try { const i = await app.getInfo(); return { code: Number(i.build), name: i.version }; }
+  catch { return null; }
+}
+
+/** Open a URL in the phone's browser, outside the app. In the app, going to another
+ *  host does it: Capacitor hands it to Android instead of loading it in the WebView. */
+export function openExternal(url) {
+  if (isNative) location.href = url;
+  else window.open(url, "_blank", "noopener");
+}
+
 // ---------- app shell ----------
 export function initNative() {
   if (!isNative) return;
