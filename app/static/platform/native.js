@@ -6,6 +6,8 @@
 const cap = window.Capacitor;
 export const isNative = !!cap?.isNativePlatform?.();
 const plugin = (name) => (isNative ? cap.Plugins?.[name] : null);
+/** A plugin of the native shell by name (null outside the app), for the platform/ wrappers. */
+export const nativePlugin = plugin;
 
 // ---------- server ----------
 // The PWA is served by the server itself, so "/api/..." is enough. The app loads

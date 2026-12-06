@@ -1,5 +1,6 @@
 // "Analizar vídeo": log a static skill (handstand…) from a video of the session.
-// The video is analysed on the phone (MediaPipe) and never uploaded. Each hold the
+// The video is analysed on the phone (MediaPipe: natively in the app, WASM in the
+// browser, see analysis/engine.js) and never uploaded. Each hold the
 // detector finds becomes a set of the exercise (seconds) and a skill hold with its
 // angles (Progress → skill card). Analysing the same video again updates, not duplicates.
 import * as nav from "../../core/nav.js";
@@ -10,6 +11,7 @@ import { api, OfflineError } from "../../data/api.js";
 import { flush, getDraft, putDraft, queueDel, queuePut } from "../../data/offline.js";
 import { SKILLS, fmt, variantName } from "./skills.js";
 import { makeTrack } from "./analysis/pose.js";
+import { chooseVideos, nativePose, openVideo } from "./analysis/engine.js";
 
 const stemOf = (name) => name.replace(/\.[^.]+$/, "").replace(/[^\w.-]+/g, "_").slice(0, 80);
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -74,6 +76,13 @@ export function openVideoAnalysis(w, ex) {
     const sk = SKILLS[ex.skill];
     const input = h("input", { type: "file", accept: "video/*", multiple: true, hidden: true,
       onchange: () => input.files.length && analyse([...input.files]) });
+    // the app's own picker gives files the native engine can read; the browser, an <input>
+    const choose = async () => {
+      const native = chooseVideos();
+      if (!native) { input.click(); return; }
+      try { const files = await native; if (files.length) analyse(files); }
+      catch (e) { toast(e.message); }
+    };
     show(
       h("div", { class: "row between" },
         h("span", {}, h("strong", {}, exerciseLabel(sk, ex.skill_variant))),
@@ -81,7 +90,7 @@ export function openVideoAnalysis(w, ex) {
       h("p", { class: "muted small", style: "margin:0" }, sk.filming),
       h("p", { class: "muted small", style: "margin:0" }, "Puedes elegir varios vídeos a la vez. Se analizan en el móvil y no se suben: solo se guardan los tiempos, los ángulos y el esqueleto."),
       input,
-      h("button", { class: "primary block", autofocus: true, onclick: () => input.click() }, "Elegir vídeos"));
+      h("button", { class: "primary block", autofocus: true, onclick: choose }, "Elegir vídeos"));
   };
 
   // ---- step 2: analyse them, one after another ----
@@ -93,13 +102,14 @@ export function openVideoAnalysis(w, ex) {
     const label = h("div", { class: "muted small" }, "Cargando el modelo (la primera vez tarda un poco)…");
     ctl = new AbortController();
     show(which, bar, label,
-      h("p", { class: "muted small", style: "margin:0" }, "La pantalla se queda encendida mientras analiza. No cambies de app: se pararía."),
+      nativePose() ? null
+        : h("p", { class: "muted small", style: "margin:0" }, "La pantalla se queda encendida mientras analiza. No cambies de app: se pararía."),
       h("button", { class: "block", onclick: () => close() }, "Cancelar"));
     const videos = [];   // [{ file, stem, holds, error }]
     const awake = keepScreenOn();
     const t0 = Date.now();
     try {
-      const [{ openVideo }, detector] = await Promise.all([import("./analysis/video.js"), SKILLS[ex.skill].detector()]);
+      const detector = await SKILLS[ex.skill].detector();
       for (const [i, file] of files.entries()) {
         which.textContent = n > 1 ? `Vídeo ${i + 1} de ${n} · ${file.name}` : file.name;
         const v = { file, stem: stemOf(file.name), holds: [], error: null };

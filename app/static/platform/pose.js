@@ -1,0 +1,42 @@
+// Pose detection on the phone, natively (the Pose plugin in
+// mobile/android/.../pose/): MediaPipe with the GPU and the hardware video decoder.
+// No skill knowledge here: frames in, landmarks out. Outside the app, poseAvailable
+// is false and features/skills uses the browser (WASM) version instead.
+import { nativePlugin } from "./native.js";
+
+const pose = () => nativePlugin("Pose");
+export const poseAvailable = () => !!pose();
+
+/** The system's file picker: [{ uri, name, lastModified, size }] ([] if cancelled). */
+export async function pickVideos() {
+  const { videos } = await pose().pickVideos();
+  return videos || [];
+}
+
+/**
+ * Landmarks of a whole video at `fps`: { width, height, duration, delegate,
+ * frames: [{ t, pts: [[x, y, visibility] × 33] | null }] }.
+ * onProgress(fraction); aborting `signal` cancels it (rejects with an AbortError).
+ */
+export async function analyzeVideo(uri, { fps = 10, onProgress, signal } = {}) {
+  const p = pose();
+  const sub = onProgress && await p.addListener("progress", (e) => { if (e.uri === uri) onProgress(e.fraction); });
+  const stop = () => p.cancel().catch(() => {});
+  signal?.addEventListener("abort", stop);
+  try {
+    if (signal?.aborted) throw new DOMException("Cancelado", "AbortError");
+    return await p.analyzeVideo({ uri, fps });
+  } catch (e) {
+    if (e?.code === "CANCELLED" || signal?.aborted) throw new DOMException("Cancelado", "AbortError");
+    throw e;
+  } finally {
+    signal?.removeEventListener("abort", stop);
+    sub?.remove();
+  }
+}
+
+/** A small JPEG (data URL) of the frame at t seconds. */
+export async function videoThumb(uri, t, size = 160) {
+  const { url } = await pose().thumb({ uri, t, size });
+  return url;
+}

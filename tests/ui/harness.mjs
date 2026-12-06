@@ -8,7 +8,8 @@
 //   await app.close();
 //
 // "As the Android app" means a fake window.Capacitor that records every plugin call
-// (and grants notifications), so native code paths run and can be checked.
+// (and grants notifications), so native code paths run and can be checked. A test
+// scripts a plugin's answers with window.__mock.<Plugin>.<method> = (arg) => value.
 
 import { spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdtempSync, openSync, rmSync, writeFileSync } from "node:fs";
@@ -38,12 +39,16 @@ const NATIVE_MOCK = `
   window.__calls = [];
   const plugin = (name) => new Proxy({}, { get: (_, method) => (arg) => {
     window.__calls.push({ plugin: name, method, arg: arg ?? null });
+    // a test can script a plugin: window.__mock.Pose = { analyzeVideo: (arg) => … }
+    const own = window.__mock?.[name]?.[method];
+    if (own) return Promise.resolve().then(() => own(arg));
     if (method === "checkPermissions" || method === "requestPermissions") return Promise.resolve({ display: "granted" });
     if (method === "addListener") return Promise.resolve({ remove() {} });
     return Promise.resolve({});
   } });
   window.Capacitor = { isNativePlatform: () => true,
-    Plugins: { Haptics: plugin("Haptics"), LocalNotifications: plugin("LocalNotifications"), KeepAwake: plugin("KeepAwake"), App: plugin("App") } };
+    Plugins: { Haptics: plugin("Haptics"), LocalNotifications: plugin("LocalNotifications"), KeepAwake: plugin("KeepAwake"), App: plugin("App"), Pose: plugin("Pose") } };
+  window.__mock = {};
   window.LIBRETA_SERVER = location.origin;`;
 
 // ---------- a minimal CDP client ----------

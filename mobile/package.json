@@ -7,6 +7,7 @@
     "www": "node build-www.mjs",
     "sync": "npm run www && cap sync android",
     "apk": "npm run sync && cd android && ./gradlew assembleDebug",
+    "apk:emu": "npm run sync && cd android && ./gradlew assembleDebug -Pemulator",
     "run": "npm run sync && cap run android"
   },
   "dependencies": {
