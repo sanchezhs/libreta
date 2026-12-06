@@ -1,5 +1,5 @@
 import { h } from "../core/dom.js";
-import { confirmDialog, toast } from "../ui/overlays.js";
+import { confirmDialog, sheet, toast } from "../ui/overlays.js";
 import { fmtDur, parseTargets } from "../core/format.js";
 import { api } from "../data/api.js";
 import * as nav from "../core/nav.js";
@@ -192,13 +192,9 @@ function dayEditor(day, card, { cancel }) {
 
   const del = state.id == null ? null : h("button", {
     class: "ghost danger", style: "padding:0", onclick: async () => {
-      const ok = await confirmDialog({
-        title: `¿Quitar «${state.name}» de la rutina?`,
-        message: "Tus entrenos pasados de este día se conservan, con sus series y gráficas.",
-        confirmText: "Quitar", danger: true,
-      });
-      if (!ok) return;
-      try { await api(`/api/routine/days/${state.id}`, { method: "DELETE" }); }
+      const choice = await askRemoveDay(state.name, day.n_workouts || 0);
+      if (!choice) return;
+      try { await api(`/api/routine/days/${state.id}${choice === "all" ? "?workouts=true" : ""}`, { method: "DELETE" }); }
       catch (e) { toast(e.message); return; }
       active = null;
       nav.refresh();
@@ -216,4 +212,26 @@ function dayEditor(day, card, { cancel }) {
     isDirty: () => dirty,
     close: () => cancel(),
   };
+}
+
+/**
+ * Removing a day: its past workouts stay by default (history); with some, the
+ * user can take them too (e.g. a day made to try something). → "day" | "all" | null
+ */
+function askRemoveDay(name, n) {
+  return new Promise((resolve) => {
+    let pick = null;
+    const choose = (v, close) => () => { pick = v; close(); };
+    const done = sheet((close) => [
+      h("h2", {}, `¿Quitar «${name}» de la rutina?`),
+      h("p", { class: "dlg-msg" }, n
+        ? `Tienes ${n === 1 ? "1 entreno" : `${n} entrenos`} de este día. Si los conservas, siguen en tu historial con sus series y gráficas.`
+        : "No tienes entrenos de este día."),
+      h("div", { class: "stack", style: "gap:8px" },
+        h("button", { class: n ? "block" : "danger-solid block", onclick: choose("day", close) }, n ? "Quitar el día y conservar sus entrenos" : "Quitar"),
+        n ? h("button", { class: "danger-solid block", onclick: choose("all", close) }, `Quitar el día y borrar ${n === 1 ? "su entreno" : `sus ${n} entrenos`}`) : null,
+        h("button", { class: "ghost block", autofocus: true, onclick: () => close() }, "Cancelar")),
+    ], { variant: "center", label: `Quitar ${name}` });
+    done.closed.then(() => resolve(pick));
+  });
 }

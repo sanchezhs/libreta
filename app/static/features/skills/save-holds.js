@@ -17,7 +17,7 @@ export const holdId = (hd) => `${hd.stem}#${hd.start.toFixed(1)}`;
 
 export async function saveHolds(w, ex, holds, tries = []) {
   const attempts = tries.filter((v) => v.attempts != null).map((v) => ({
-    skill: ex.skill, video: v.stem, date: w.date, attempts: v.attempts,
+    skill: ex.skill, video: v.stem, date: w.date, attempts: v.attempts, workout_id: w.id,
     holds: holds.filter((hd) => hd.stem === v.stem).length,
   }));
   // in batches: each hold carries its skeleton (~45 KB); the tries go with the first

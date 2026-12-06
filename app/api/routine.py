@@ -102,8 +102,12 @@ def update_day(day_id: int, body: DayIn, conn=Depends(get_conn)):
 
 
 @router.delete("/api/routine/days/{day_id}")
-def delete_day(day_id: int, conn=Depends(get_conn)):
+def delete_day(day_id: int, workouts: bool = False, conn=Depends(get_conn)):
+    """Remove a day from the routine. Its past workouts stay (history) unless
+    workouts=true: then they go too, with their sets, holds and tries."""
     with tx(conn):
+        if workouts:
+            conn.execute("DELETE FROM workout WHERE routine_day_id = ?", (day_id,))
         conn.execute("DELETE FROM routine_day WHERE id = ?", (day_id,))
     return {"ok": True}
 

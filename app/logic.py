@@ -104,7 +104,8 @@ def weeks_until_deload(today: date, settings: dict) -> int | None:
 
 def routine_days(conn: sqlite3.Connection) -> list[dict]:
     days = [dict(r) for r in conn.execute(
-        "SELECT id, name, weekday, position FROM routine_day "
+        "SELECT id, name, weekday, position, "
+        "(SELECT COUNT(*) FROM workout w WHERE w.routine_day_id = routine_day.id) AS n_workouts FROM routine_day "
         "ORDER BY weekday IS NULL, weekday, position, id")]
     for d in days:
         d["exercises"] = [dict(r) for r in conn.execute(

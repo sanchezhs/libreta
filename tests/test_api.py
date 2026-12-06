@@ -423,3 +423,46 @@ def test_skill_attempts_per_video(client):
     assert client.get("/api/holds?video=v2").json()["attempts"][0]["attempts"] == 4
     bad = client.post("/api/holds", json={"holds": [], "attempts": [{**tries, "date": "ayer"}]})
     assert bad.status_code == 422
+
+
+def _workout_with_hold(client, day, date, video):
+    """A workout of `day` with one set from a video hold, and that video's tries."""
+    ex = client.get("/api/routine").json()["days"][0]["exercises"][0]["id"]
+    wid = client.post("/api/workouts", json={"date": date, "routine_day_id": day}).json()["id"]
+    hold_id = f"{video}#1.0"
+    client.post("/api/holds", json={
+        "holds": [{"id": hold_id, "date": date, "skill": "handstand", "variant": "free", "seconds": 3, "video": video}],
+        "attempts": [{"skill": "handstand", "video": video, "date": date, "attempts": 5, "holds": 1, "workout_id": wid}]})
+    client.post("/api/sync", json={"ops": [{"op": "put", "id": f"v:{wid[:8]}:{hold_id}", "ts": 1, "data": {
+        "workout_id": wid, "exercise_id": ex, "position": 0, "reps": None, "seconds": 3, "weight_kg": None}}]})
+    return wid
+
+
+def test_deleting_a_workout_takes_its_holds_and_tries(client):
+    day = setup_day(client)
+    wid = _workout_with_hold(client, day, "2026-12-01", "v1")
+    # a loose practice: a video analysed outside any workout
+    client.post("/api/holds", json={
+        "holds": [{"id": "old#2.0", "date": "2026-11-01", "skill": "handstand", "variant": "free", "seconds": 4, "video": "old"}],
+        "attempts": [{"skill": "handstand", "video": "old", "date": "2026-11-01", "attempts": 3, "holds": 1}]})
+    assert client.delete(f"/api/workouts/{wid}").json() == {"ok": True}
+    left = client.get("/api/holds?skill=handstand").json()
+    assert [hd["id"] for hd in left["holds"]] == ["old#2.0"]
+    assert [a["video"] for a in left["attempts"]] == ["old"]
+
+
+def test_removing_a_day_keeps_its_workouts_unless_asked(client):
+    day = setup_day(client)
+    assert client.get("/api/routine").json()["days"][0]["n_workouts"] == 0
+    kept = _workout_with_hold(client, day, "2026-12-01", "v1")
+    assert client.get("/api/routine").json()["days"][0]["n_workouts"] == 1
+    client.delete(f"/api/routine/days/{day}")
+    assert client.get(f"/api/workouts/{kept}").json()["name"] == "Torso"   # history stays
+    assert len(client.get("/api/holds").json()["holds"]) == 1
+
+    day2 = setup_day(client)
+    gone = _workout_with_hold(client, day2, "2026-12-02", "v2")
+    client.delete(f"/api/routine/days/{day2}?workouts=true")
+    assert client.get(f"/api/workouts/{gone}").status_code == 404
+    left = client.get("/api/holds").json()
+    assert [hd["video"] for hd in left["holds"]] == ["v1"] and [a["video"] for a in left["attempts"]] == ["v1"]

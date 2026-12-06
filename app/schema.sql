@@ -103,6 +103,9 @@ CREATE TABLE IF NOT EXISTS skill_attempts (
     date     TEXT NOT NULL,                -- YYYY-MM-DD
     attempts INTEGER NOT NULL,
     holds    INTEGER NOT NULL,
+    -- the workout it was saved in: deleting the workout deletes the count (null: a
+    -- video analysed outside a workout, never touched)
+    workout_id TEXT REFERENCES workout(id) ON DELETE CASCADE,
     PRIMARY KEY (skill, video)
 );
 

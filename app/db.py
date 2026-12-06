@@ -33,12 +33,15 @@ COLUMNS = {
     "exercise": {"kind": "TEXT NOT NULL DEFAULT 'reps' CHECK (kind IN ('reps', 'time'))",
                  "skill": "TEXT", "skill_variant": "TEXT"},
     "set_entry": {"seconds": "INTEGER"},
+    "skill_attempts": {"workout_id": "TEXT REFERENCES workout(id) ON DELETE CASCADE"},
 }
 
 
 def migrate(conn: sqlite3.Connection) -> None:
     for table, cols in COLUMNS.items():
         have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        if not have:
+            continue   # not created (yet): SCHEMA makes it with every column
         for name, decl in cols.items():
             if name not in have:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")

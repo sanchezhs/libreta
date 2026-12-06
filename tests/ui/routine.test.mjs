@@ -49,3 +49,27 @@ test("the list is scrolled into sight above the tabs", { skip: !canRun }, async 
       && l.getBoundingClientRect().bottom <= document.querySelector(".tabs").getBoundingClientRect().top`);
   } finally { await small.close(); }
 });
+
+test("removing a day: its workouts stay unless you choose to delete them too", { skip: !canRun }, async () => {
+  const post = (u, b) => fetch(`${app.base}${u}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) }).then((r) => r.json());
+  const make = async (name) => {
+    const { id } = await post("/api/routine/days", { name, weekday: null, exercises: [{ name: "Remo" }] });
+    const w = await post("/api/workouts", { date: "2026-11-02", routine_day_id: id });
+    return w.id;
+  };
+  const kept = await make("Prueba A"), gone = await make("Prueba B");
+  const remove = async (name, button) => {
+    await app.open("#/rutina");
+    await app.idle();
+    await app.tap(`[aria-label="Editar ${name}"]`);
+    await app.tap("Eliminar día");
+    await app.waitFor(`return /1 entreno de este día/.test(document.getElementById("sheet")?.textContent || "")`);
+    await app.tap(button);
+    await app.waitFor(`return !document.querySelector('[aria-label="Editar ${name}"]')`);
+  };
+  await remove("Prueba A", "Quitar el día y conservar sus entrenos");
+  assert.equal((await fetch(`${app.base}/api/workouts/${kept}`)).status, 200);
+  await remove("Prueba B", "Quitar el día y borrar su entreno");
+  assert.equal((await fetch(`${app.base}/api/workouts/${gone}`)).status, 404);
+  assert.deepEqual(app.errors, []);
+});

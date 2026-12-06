@@ -55,6 +55,7 @@ class SkillAttemptsIn(BaseModel):
     date: str
     attempts: int = Field(ge=0, le=10000)
     holds: int = Field(ge=0, le=10000)
+    workout_id: str | None = Field(default=None, max_length=64)   # deleted with it
 
 
 class SkillHoldsIn(BaseModel):
@@ -117,7 +118,7 @@ def save_holds(body: SkillHoldsIn, conn=Depends(get_conn)):
     rows, tries = [], []
     for a in body.attempts:
         try:
-            tries.append((a.skill, a.video, logic.parse_date(a.date).isoformat(), a.attempts, a.holds))
+            tries.append((a.skill, a.video, logic.parse_date(a.date).isoformat(), a.attempts, a.holds, a.workout_id))
         except ValueError:
             raise HTTPException(422, f"Fecha no válida en los intentos de {a.video}: {a.date}")
     for hd in body.holds:
@@ -138,7 +139,10 @@ def save_holds(body: SkillHoldsIn, conn=Depends(get_conn)):
             [(hd.id, hd.pose.model_dump_json()) for hd in body.holds if hd.pose])
         # analysing the same video again replaces its count
         conn.executemany(
-            "INSERT INTO skill_attempts(skill, video, date, attempts, holds) VALUES (?, ?, ?, ?, ?) "
-            "ON CONFLICT(skill, video) DO UPDATE SET date = excluded.date, attempts = excluded.attempts, holds = excluded.holds",
+            # a workout the server doesn't have (yet) links nothing rather than failing
+            "INSERT INTO skill_attempts(skill, video, date, attempts, holds, workout_id) "
+            "VALUES (?, ?, ?, ?, ?, (SELECT id FROM workout WHERE id = ?)) "
+            "ON CONFLICT(skill, video) DO UPDATE SET date = excluded.date, attempts = excluded.attempts, "
+            "holds = excluded.holds, workout_id = excluded.workout_id",
             tries)
     return {"ok": True, "saved": len(rows)}
