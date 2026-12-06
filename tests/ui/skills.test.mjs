@@ -104,7 +104,7 @@ test("live: Empezar records, holds are counted as they happen, Terminar saves th
   assert.equal(await app.eval(`return JSON.parse(localStorage.getItem("libreta.live.v1")).zoom.back`), 0.6);
   await app.tap("Empezar");
   await app.waitFor(`return document.querySelector(".live-btn.primary").textContent === "Terminar"`);
-  assert.ok((await app.calls("Pose")).some((c) => c.method === "record"));
+  assert.deepEqual((await app.calls("Pose")).filter((c) => c.method === "record").map((c) => c.arg), [{ folder: "Movies/Libreta" }]);
 
   const frames = video(SESSION, 30);
   const mid = await emit(frames.filter((f) => f.t < 4));            // in the middle of the first hold
@@ -139,4 +139,33 @@ test("live: going back while recording finishes and keeps the holds", { skip: !c
   await app.eval(`history.back(); return true`);
   await app.waitFor(`return /1 aguante/.test(document.getElementById("sheet")?.textContent || "")`);
   await app.tap("Cancelar");
+});
+
+test("Ajustes: where live videos go, a listed folder or one typed", { skip: !canRun }, async () => {
+  const folder = () => app.eval(`return JSON.parse(localStorage.getItem("libreta.live.v1") || "{}").folder ?? null`);
+  await app.open("#/ajustes");
+  await app.idle();
+  const card = `section:has(h2)`;
+  const sel = `select:has(option[value="DCIM/Camera"])`;
+  assert.ok(await app.eval(`return [...document.querySelectorAll("h2")].some((e) => e.textContent === "Vídeos en directo")`));
+  await app.eval(`const s = document.querySelector('${sel}'); s.value = "DCIM/Camera"; s.dispatchEvent(new Event("change")); return true`);
+  assert.equal(await folder(), "DCIM/Camera");
+  // another folder: typed, then cleaned up to one Android accepts
+  await app.eval(`const s = document.querySelector('${sel}'); s.value = ""; s.dispatchEvent(new Event("change")); return true`);
+  await app.fill(`${card} input[placeholder="Movies/Pino"]`, "pino/2026");
+  assert.equal(await folder(), "Movies/pino/2026");
+  assert.equal(await app.eval(`return document.querySelector('input[placeholder="Movies/Pino"]').value`), "Movies/pino/2026");
+
+  // the next live video goes there
+  await app.open(`#/w/${wid}`);
+  await app.idle();
+  await liveMock();
+  await app.clearCalls();
+  await app.tap("En directo");
+  await app.waitFor(`return !document.querySelector(".live-btn.primary")?.disabled`);
+  await app.tap("Empezar");
+  await app.waitFor(`return document.querySelector(".live-btn.primary").textContent === "Terminar"`);
+  assert.deepEqual((await app.calls("Pose")).find((c) => c.method === "record").arg, { folder: "Movies/pino/2026" });
+  await app.eval(`history.back(); return true`);
+  await app.waitFor(`return !document.querySelector(".live")`);
 });

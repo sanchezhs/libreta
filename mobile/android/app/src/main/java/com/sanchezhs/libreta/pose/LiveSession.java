@@ -52,7 +52,7 @@ import java.util.function.Consumer;
 /**
  * The camera, live: a preview under the (transparent) WebView, pose landmarks of
  * every frame it can keep up with, and, once started, a recording to the gallery
- * (Movies/Libreta, H.264, no sound) so a hold can be reviewed over its video later.
+ * (Movies/Libreta or the folder chosen in Ajustes, H.264, no sound) so a hold can be reviewed over its video later.
  *
  * Pose times: before recording, seconds since the preview opened; while recording,
  * seconds of the video (from CameraX's recorded duration), so holds found live
@@ -202,14 +202,14 @@ final class LiveSession {
 
     /** Starts recording to the gallery; done(null) when it records, done(message) if it can't. */
     @SuppressLint("MissingPermission")   // no audio: only the camera permission is needed
-    void record(Consumer<String> done) {
+    void record(String folder, Consumer<String> done) {
         activity.runOnUiThread(() -> {
             try {
                 fileName = "libreta_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
                 ContentValues cv = new ContentValues();
                 cv.put(MediaStore.Video.Media.DISPLAY_NAME, fileName + ".mp4");
                 cv.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
-                if (Build.VERSION.SDK_INT >= 29) cv.put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/Libreta");
+                if (Build.VERSION.SDK_INT >= 29) cv.put(MediaStore.Video.Media.RELATIVE_PATH, folder);
                 MediaStoreOutputOptions out = new MediaStoreOutputOptions.Builder(activity.getContentResolver(),
                     MediaStore.Video.Media.EXTERNAL_CONTENT_URI).setContentValues(cv).build();
                 boolean[] answered = { false };

@@ -42,7 +42,8 @@ import java.util.concurrent.Executors;
  *   startLive({ lens: "back" | "front", zoom? }) → { min, max, zoom } when the preview runs
  *                                   (asks for the camera); min < 1: an ultra-wide lens
  *   setZoom({ zoom })               → { min, max, zoom }
- *   record()                        → when the video records (t then counts from its start)
+ *   record({ folder? })             → when the video records (t then counts from its start);
+ *                                     folder: "Movies/Libreta" (default), "DCIM/Camera"…
  *   stopLive()                      → { video?: { uri, name, duration } } once the file is complete
  *   Going to the background stops it too, with a "stopped" event { video? }.
  */
@@ -200,7 +201,10 @@ public class PosePlugin extends Plugin {
     public void record(PluginCall call) {
         LiveSession s = live;
         if (s == null) { call.reject("La cámara no está abierta"); return; }
-        s.record((err) -> { if (err == null) call.resolve(); else call.reject(err, "RECORD"); });
+        // a folder of the gallery: Movies/… or DCIM/… (the page checks it; this keeps it so)
+        String folder = call.getString("folder", "Movies/Libreta");
+        if (folder == null || !folder.matches("(Movies|DCIM)(/[^/]+)+")) folder = "Movies/Libreta";
+        s.record(folder, (err) -> { if (err == null) call.resolve(); else call.reject(err, "RECORD"); });
     }
 
     @PluginMethod

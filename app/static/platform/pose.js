@@ -59,7 +59,8 @@ export async function startLive({ lens = "back", zoom = null } = {}, { onPose, o
   return {
     zoom: { min: range?.min ?? 1, max: range?.max ?? 1, zoom: range?.zoom ?? 1 },
     setZoom: (ratio) => p.setZoom({ zoom: ratio }),
-    record: () => p.record(),
+    /** folder: where the video goes, e.g. "Movies/Libreta" or "DCIM/Camera". */
+    record: (folder) => p.record(folder ? { folder } : {}),
     async stop() { try { return await p.stopLive(); } finally { off(); } },
   };
 }

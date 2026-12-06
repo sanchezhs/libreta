@@ -6,7 +6,6 @@
 // save as a video file. Leaving the app or going back while recording ends it the
 // same way: holds are never thrown away.
 import { h } from "../../core/dom.js";
-import { stored } from "../../core/store.js";
 import { toast } from "../../ui/overlays.js";
 import { beep } from "../../platform/sound.js";
 import { keepAwake } from "../../platform/native.js";
@@ -16,9 +15,10 @@ import { liveTracker } from "./analysis/live.js";
 import { makeTrack } from "./analysis/pose.js";
 import { drawBones, fitRect } from "./analysis/draw.js";
 import { openVideoAnalysis, stemOf } from "./video-analysis.js";
+import { DEFAULT_FOLDER, liveSettings, setLiveSettings } from "./settings.js";
 
-// the camera and zoom last used (0.6× = the ultra-wide lens, as in the camera app)
-const prefs = stored("libreta.live.v1", { lens: "back", zoom: { back: 1, front: 1 } });
+// the camera and zoom last used (0.6× = the ultra-wide lens, as in the camera app), the folder
+const prefs = { get: liveSettings, set: setLiveSettings };
 const zoomLabel = (z) => `${(Math.round(z * 10) / 10).toLocaleString("es-ES")}×`;
 
 const STATUS = {
@@ -136,7 +136,7 @@ export async function openLive(w, ex) {
   const begin = async () => {
     mainBtn.disabled = true;
     beep(880, 60);   // from the tap: audio may only start from one
-    try { await session.record(); }
+    try { await session.record(prefs.get().folder || DEFAULT_FOLDER); }
     catch (e) { toast(`No se pudo grabar: ${e.message}`); mainBtn.disabled = false; return; }
     tracker = liveTracker(detector);
     phase = "recording";
