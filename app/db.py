@@ -10,17 +10,20 @@ def db_path() -> str:
     return os.environ.get("LIBRETA_DB", str(Path(__file__).parent.parent / "data" / "libreta.db"))
 
 
-def connect(path: str | None = None) -> sqlite3.Connection:
+def connect(path: str | None = None, setup: bool = True) -> sqlite3.Connection:
+    """A connection; with setup, also create the tables and migrate (once per database
+    is enough). Writers wait up to 10 s for each other instead of failing."""
     path = path or db_path()
     if path != ":memory:":
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path, check_same_thread=False)
+    conn = sqlite3.connect(path, check_same_thread=False, timeout=10)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA synchronous = NORMAL")
-    conn.executescript(SCHEMA)
-    migrate(conn)
+    if setup:
+        conn.executescript(SCHEMA)
+        migrate(conn)
     return conn
 
 

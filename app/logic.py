@@ -33,9 +33,12 @@ def parse_date(s: str) -> date:
 def get_settings(conn: sqlite3.Connection, today: date) -> dict:
     rows = {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM settings")}
     if "cycle_start" not in rows:
-        rows["cycle_start"] = week_start(today).isoformat()
-        conn.execute("INSERT INTO settings(key, value) VALUES ('cycle_start', ?)", (rows["cycle_start"],))
+        # The first request sets it. Two at once (Inicio asks for home and plan
+        # together) may both try: the first wins, and both use what it wrote.
+        conn.execute("INSERT OR IGNORE INTO settings(key, value) VALUES ('cycle_start', ?)",
+                     (week_start(today).isoformat(),))
         conn.commit()
+        rows["cycle_start"] = conn.execute("SELECT value FROM settings WHERE key = 'cycle_start'").fetchone()["value"]
     out = {**DEFAULT_SETTINGS, **rows}
     return {
         "deload_every_weeks": int(out["deload_every_weeks"]),
