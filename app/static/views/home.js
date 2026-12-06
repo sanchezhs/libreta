@@ -3,8 +3,8 @@ import { toT } from "../ui/charts.js";
 import { h } from "../core/dom.js";
 import { sheet, toast } from "../ui/overlays.js";
 import { fmtDate, fmtKg, fmtSet, isFilled, parseISO, todayISO, unitOf } from "../core/format.js";
-import { api, uuid } from "../data/api.js";
-import { dropDraft, flush, getPlan, isQueued, openDrafts, putDraft, queueFinish, queueStart } from "../data/offline.js";
+import { api, savedJSON, uuid } from "../data/api.js";
+import { dropDraft, flush, getPlan, isQueued, openDrafts, putDraft, queueFinish, queueStart, savedPlan } from "../data/offline.js";
 import { sparkline } from "../ui/charts.js";
 import { updateReminders } from "../features/reminder/reminder.js";
 
@@ -24,7 +24,7 @@ export async function start(dayId) {
   const date = todayISO();
   putDraft({
     id: wid, date, routine_day_id: dayId ?? null, name: day?.name || "Entreno libre",
-    is_deload: !!plan?.is_deload, status: "open", draft: true,
+    is_deload: !!plan?.is_deload, status: "open", draft: true, started_at: new Date().toISOString(),
     exercises: (day?.exercises || []).map((e) => ({ ...e, sets: [] })),
   });
   queueStart(wid, { date, routine_day_id: dayId ?? null });
@@ -36,6 +36,17 @@ function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 export async function renderHome() {
   // The plan is also the copy kept on the phone for starting workouts offline.
   const [data, plan] = await Promise.all([api("/api/home", { today: true }), getPlan()]);
+  return buildHome(data, plan);
+}
+
+/** Inicio at once from the copy saved on the phone (the Android app), or null. The
+ *  router shows it while renderHome() asks the server, then swaps in the fresh one. */
+export function savedHome() {
+  const data = savedJSON("/api/home");
+  return data ? buildHome(data, savedPlan(), { quiet: true }) : null;
+}
+
+function buildHome(data, plan, { quiet = false } = {}) {
   const today = todayISO();
   data.stale = data.stale || [];
   // Offline, the service worker may answer with a home saved on an earlier day.
@@ -54,7 +65,7 @@ export async function renderHome() {
     data.due = { kind: "done", next: null };
   }
   data.stale = data.stale.filter((s) => !isQueued(`finish:${s.id}`));
-  updateReminders(data, plan);   // the Android app's daily reminder, if turned on
+  if (!quiet) updateReminders(data, plan);   // the Android app's daily reminder, if turned on
   const out = [];
 
   out.push(h("div", { class: "row between" },

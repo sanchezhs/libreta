@@ -59,7 +59,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  padding-bottom: calc(64px + env(safe-area-inset-bottom));
+  padding-bottom: calc(80px + env(safe-area-inset-bottom));
 }
 a { color: var(--accent); text-decoration: none; }
 h1, h2, h3 { margin: 0; line-height: 1.2; }
@@ -83,9 +83,8 @@ main > *, .card > *, .stack > * { min-width: 0; }
 }
 .brand { font-weight: 700; color: var(--text); }
 #topbar-left { min-height: 32px; display: flex; align-items: center; }
-.topbar button.back { min-height: 40px; padding: 0 12px 0 4px; margin-left: -8px; border: 0; background: transparent;
-  color: var(--accent); font-weight: 500; gap: 2px; }
-.topbar button.back .chev { font-size: 1.8rem; line-height: 1; margin-top: -3px; }
+.topbar button.back { min-width: 44px; min-height: 44px; margin: -6px 4px -6px -12px; color: var(--text); border-radius: 50%; }
+.topbar .title { font-weight: 600; font-size: 1.1rem; }
 .topbar-right { display: flex; align-items: center; gap: 4px; }
 .topbar .gear { display: grid; place-items: center; width: 40px; height: 40px; margin-right: -8px; color: var(--text-2); border-radius: 10px; }
 .topbar .gear[aria-current="page"] { color: var(--accent); }
@@ -106,8 +105,12 @@ main > *, .card > *, .stack > * { min-width: 0; }
   background: var(--surface); border-top: 1px solid var(--border);
   padding-bottom: env(safe-area-inset-bottom);
 }
-.tabs a { text-align: center; padding: 14px 0; color: var(--text-2); font-weight: 500; }
-.tabs a.active { color: var(--accent); }
+.tabs a { display: grid; justify-items: center; gap: 2px; padding: 8px 0 10px; color: var(--text-2);
+  font-size: .75rem; font-weight: 500; }
+.tab-icon { display: grid; place-items: center; width: 56px; height: 30px; border-radius: 15px; transition: background .2s; }
+.tabs a.active { color: var(--text); font-weight: 700; }
+.tabs a.active .tab-icon { background: var(--accent-soft); color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .tab-icon { transition: none; } }
 .tabs a { -webkit-tap-highlight-color: transparent; }
 
 /* ---------- layout ---------- */
@@ -204,7 +207,7 @@ button.switch { min-height: 40px; padding: 0 4px 0 10px; border: 0; background: 
 .sheet.center .panel { border-radius: 18px; max-width: 360px; padding: 20px; gap: 12px; }
 .dlg-msg { margin: 0; color: var(--text-2); }
 .dlg-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
-.toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 30;
+.toast { position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30;
   background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: .9rem; }
 .toast.has-action { white-space: nowrap; display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; }
 .toast-action { min-height: 36px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent;
@@ -344,8 +347,8 @@ button.ex-menu { font-size: 1.3rem; line-height: 1; color: var(--text-2); margin
 .rest-progress { position: absolute; left: 0; top: 0; height: 3px; background: var(--accent); transition: width .25s linear; }
 .rest-bar.done { background: var(--accent-soft); }
 .rest-bar.done .rest-label { color: var(--good); }
-body.has-rest { padding-bottom: calc(116px + env(safe-area-inset-bottom)); }
-body.has-rest .toast { bottom: 136px; }
+body.has-rest { padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
+body.has-rest .toast { bottom: calc(144px + env(safe-area-inset-bottom)); }
 @media (prefers-reduced-motion: reduce) { .rest-progress { transition: none; } }
 
 /* ---------- Analizar vídeos (sheet) ---------- */

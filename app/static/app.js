@@ -6,7 +6,7 @@ import * as nav from "./core/nav.js";
 import { applyTheme } from "./ui/theme.js";
 import { initNative, isNative } from "./platform/native.js";
 import { initRest, showRestIdle } from "./features/rest/rest.js";
-import { renderHome } from "./views/home.js";
+import { renderHome, savedHome } from "./views/home.js";
 import { renderWorkout } from "./views/workout/workout.js";
 import { renderHistory, renderExercise } from "./views/history.js";
 import { renderRoutine } from "./views/routine.js";
@@ -14,9 +14,10 @@ import { renderSettings } from "./views/settings.js";
 import { renderProgress } from "./views/progress.js";
 import { renderReview } from "./views/review.js";
 
-// [pattern, active tab, render, parent screen for "back" when there is no history]
+// [pattern, active tab, render, parent screen for "back" when there is no history,
+//  instant: the screen from what the phone has saved, shown until render() is ready]
 const routes = [
-  [/^#?\/?$/, "home", () => renderHome(), null],
+  [/^#?\/?$/, "home", () => renderHome(), null, savedHome],
   [/^#\/w\/([\w-]+)$/, "home", (m) => renderWorkout(m[1]), "#/"],
   [/^#\/progreso\/(\d+)$/, "progreso", (m) => renderProgress(Number(m[1])), "#/progreso"],
   [/^#\/progreso$/, "progreso", () => renderProgress(null), null],
@@ -30,14 +31,16 @@ const routes = [
 let current = null;  // { parent }
 let routeSeq = 0;     // only the latest navigation may paint the screen
 
-function topbar(info, parent) {
+// Android style: an arrow and the screen's title (Android's back gesture does the same);
+// the tabs' own screens show the app's name.
+const ARROW = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>';
+function topbar(info, parent, hash) {
   const left = document.getElementById("topbar-left");
   if (parent) {
     const target = info.prev && nav.canGoBack() ? info.prev : parent;
-    left.replaceChildren(h("button", {
-      class: "back", "aria-label": `Volver a ${nav.labelOf(target)}`,
-      onclick: () => nav.back(parent),
-    }, h("span", { class: "chev", "aria-hidden": "true" }, "‹"), nav.labelOf(target)));
+    const back = h("button", { class: "back icon ghost", "aria-label": `Volver a ${nav.labelOf(target)}`, onclick: () => nav.back(parent) });
+    back.innerHTML = ARROW;
+    left.replaceChildren(back, h("span", { class: "title" }, nav.labelOf(hash)));
   } else {
     left.replaceChildren(h("a", { href: "#/", class: "brand" }, "Libreta"));
   }
@@ -48,7 +51,7 @@ async function route() {
   const hash = location.hash || "#/";
   const found = routes.find(([re]) => re.test(hash));
   if (!found) { nav.replace("#/"); return; }
-  const [re, tab, render, parent] = found;
+  const [re, tab, render, parent, instant] = found;
   const seq = ++routeSeq;
   const before = window.scrollY;
   const info = nav.enter(hash);
@@ -58,9 +61,25 @@ async function route() {
     a.classList.toggle("active", on);
     if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
-  topbar(info, parent);
+  topbar(info, parent, hash);
   const gear = document.querySelector(".topbar .gear");
   if (hash.startsWith("#/ajustes")) gear.setAttribute("aria-current", "page"); else gear.removeAttribute("aria-current");
+  // Paint at once what the phone has saved, if this screen can; the real one replaces
+  // it below without moving the scroll. Not after an action (refresh, replace): the
+  // saved copy would flash the state from before it.
+  let shownSaved = false;
+  if (instant && (info.kind === "push" || info.kind === "pop")) {
+    try {
+      const nodes = instant(hash.match(re));
+      if (nodes) {
+        showRestIdle(false);
+        view.replaceChildren(...[nodes].flat());
+        view.dataset.saved = "1";
+        nav.restoreScroll(info.kind, before);
+        shownSaved = true;
+      }
+    } catch {}
+  }
   // Send pending changes first so the next screen reads fresh data, but never
   // keep the screen waiting on a bad connection: what's queued is shown anyway.
   await Promise.race([flush(), new Promise((r) => setTimeout(r, 2000))]);
@@ -73,13 +92,15 @@ async function route() {
     const nodes = await render(hash.match(re));
     if (seq !== routeSeq) return;
     view.replaceChildren(...[nodes].flat());
+    delete view.dataset.saved;
   } catch (e) {
     if (seq !== routeSeq) return;
+    if (shownSaved) return;   // keep the saved screen; the save status says it's offline
     view.replaceChildren(h("div", { class: "card" },
       h("p", {}, "No se pudo cargar: ", e.message),
       h("button", { onclick: route }, "Reintentar")));
   }
-  nav.restoreScroll(info.kind, before);
+  if (!shownSaved) nav.restoreScroll(info.kind, before);
 }
 
 applyTheme();   // also sets the browser bar color for a forced theme

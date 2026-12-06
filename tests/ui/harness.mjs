@@ -144,16 +144,20 @@ export async function startApp({ native = true, width = 412, height = 915 } = {}
       if (reload) {
         const url = `${base}/${hash}`;
         // the same URL with a hash would only scroll: reload it instead
-        const same = await evaluate(`return location.href === ${JSON.stringify(url)}`).catch(() => false);
-        await evaluate(`document.querySelector("#view")?.replaceChildren(); return true`).catch(() => {});
-        if (same) await cdp.send("Page.reload"); else await cdp.send("Page.navigate", { url });
-        await waitFor(() => evaluate(`return document.readyState === "complete"`), 10000, "page load");
+        // Every screen is the same document: going to another hash wouldn't load it.
+        // Set the URL, then reload, with the old document marked so that waiting for
+        // "complete" can't be answered by it.
+        await cdp.send("Page.navigate", { url });
+        await evaluate(`window.__old = true; return true`).catch(() => {});
+        await cdp.send("Page.reload");
+        await waitFor(() => evaluate(`return !window.__old && document.readyState === "complete"`), 15000, "page load");
       } else await evaluate(`location.hash = ${JSON.stringify(hash)}`);
       await app.idle();
     },
     /** Wait until the screen has rendered and pending saves are sent. */
     async idle() {
-      await waitFor(() => evaluate(`return !!document.querySelector("#view").children.length`), 10000, "the screen");
+      // a screen painted from the saved copy (data-saved) is still waiting for the server
+      await waitFor(() => evaluate(`const v = document.querySelector("#view"); return !!v.children.length && !v.dataset.saved`), 15000, "the screen");
       await sleep(150);
     },
     async waitFor(expr, ms = 5000) { return waitFor(() => evaluate(expr), ms, expr); },

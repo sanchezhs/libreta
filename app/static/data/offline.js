@@ -89,6 +89,11 @@ function mirrorSet(setId, data) {
 // The plan (routine days + last session + deload suggestion) is kept on the phone
 // so a workout can be started with no signal at all.
 const PKEY = "libreta.plan.v1";
+/** The plan kept on the phone, without asking the server. */
+export function savedPlan() {
+  try { return JSON.parse(localStorage.getItem(PKEY)); } catch { return null; }
+}
+
 export async function getPlan() {
   try {
     const p = await api("/api/plan", { today: true });

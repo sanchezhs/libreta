@@ -121,7 +121,7 @@ export async function renderSettings() {
     },
   }, t)));
   return [
-    h("h1", {}, "Ajustes"),
+    // the title is in the top bar, next to the arrow back
     h("section", { class: "card" },
       h("div", {},
         h("h2", {}, "Tema"),

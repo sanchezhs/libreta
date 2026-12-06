@@ -35,6 +35,17 @@ function keepCopy(url, res) {
   res.clone().text().then((t) => { try { localStorage.setItem(SAVED + url, t); } catch {} }, () => {});
 }
 
+/** The Android app's saved answer to a GET, without asking the server (null if none):
+ *  to paint a screen at once and refresh it when the answer comes. Marked _offline. */
+export function savedJSON(path) {
+  if (!isNative) return null;
+  try {
+    const v = JSON.parse(localStorage.getItem(SAVED + path));
+    if (v && typeof v === "object" && !Array.isArray(v)) { v._offline = true; return v; }
+  } catch {}
+  return null;
+}
+
 export async function api(path, { method = "GET", body, today = false } = {}) {
   const url = today ? `${path}${path.includes("?") ? "&" : "?"}today=${todayISO()}` : path;
   let res;
