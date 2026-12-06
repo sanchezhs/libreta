@@ -91,13 +91,12 @@ function buildHome(data, plan, { quiet = false } = {}) {
     return out;
   }
 
-  out.push(staleCard(data));
-  out.push(dueCard(data));
-  out.push(pendingCard(data));
-  out.push(deloadCard(data));
-  out.push(skillsHome(today, { practise: nativePose() ? (slug) => practise(data, slug) : null }));
+  // Three blocks, in the order they're used: today, the week, progress.
+  const due = dueCard(data);
+  due.append(...[deloadNote(data), staleRows(data)].filter(Boolean));
+  out.push(due);
   out.push(weekCard(data));
-  out.push(progressCard(data));
+  out.push(progressCard(data, skillsHome(today, { practise: nativePose() ? (slug) => practise(data, slug) : null })));
   return out;
 }
 
@@ -134,12 +133,11 @@ function dueCard(data) {
 }
 
 // Days scheduled earlier this week that weren't done: a small notice, not the main card.
-function pendingCard(data) {
+function pendingRows(data) {
   if (!data.pending?.length || data.due.kind === "open") return null;
-  return h("section", { class: "card", style: "gap:4px;padding:12px 16px" },
-    h("div", { class: "eyebrow" }, "Pendiente de esta semana"),
+  return h("div", { class: "week-pending" },
     data.pending.map((p) => h("div", { class: "row between" },
-      h("span", {}, h("strong", {}, p.name), h("span", { class: "muted small" }, ` · era el ${p.was}`)),
+      h("span", {}, h("span", { class: "muted small" }, "Pendiente: "), h("strong", {}, p.name), h("span", { class: "muted small" }, ` · era el ${p.was}`)),
       h("div", { class: "row", style: "gap:0" },
         h("button", {
           class: "ghost small", onclick: async () => {
@@ -156,12 +154,11 @@ function renderHomeAgain() { nav.refresh(); }
 // Workouts left open on an earlier day. They used to take over today's card; now
 // they wait here until you finish them (an empty one is discarded on finishing).
 // Starting today's workout also closes them.
-function staleCard(data) {
+function staleRows(data) {
   if (!data.stale.length) return null;
-  return h("section", { class: "card", style: "gap:4px;padding:12px 16px" },
-    h("div", { class: "eyebrow" }, "Sin terminar"),
+  return h("div", { class: "due-extra" },
     data.stale.map((w) => h("div", { class: "row between" },
-      h("span", {}, h("strong", {}, w.name),
+      h("span", {}, h("span", { class: "warn small" }, "⚠ Sin terminar: "), h("strong", {}, w.name),
         h("span", { class: "muted small" }, ` · ${fmtDate(w.date, { weekday: "long", day: "numeric" })}`,
           w.n_sets ? "" : " · vacío")),
       h("div", { class: "row", style: "gap:0" },
@@ -201,7 +198,7 @@ async function pickDay() {
   ]);
 }
 
-function deloadCard(data) {
+function deloadNote(data) {
   const dl = data.deload;
   if (dl.every < 2) return null;
   const toggle = async (on) => {
@@ -209,12 +206,12 @@ function deloadCard(data) {
     renderHomeAgain();
   };
   if (dl.this_week) {
-    return h("section", { class: "card", style: "background:var(--deload-soft);border-color:transparent" },
+    return h("div", { class: "due-extra deload-note" },
       h("div", {},
-        h("h3", { style: "color:var(--deload)" }, "Semana de descarga"),
+        h("strong", { style: "color:var(--deload)" }, "Semana de descarga"),
         h("p", { class: "small", style: "margin:4px 0 0;color:var(--text-2)" },
           "Haz la mitad de series con el peso de siempre y quédate lejos del fallo. Cada ejercicio te sugiere qué hacer.")),
-      h("div", {}, h("button", { class: "ghost", style: "padding:0", onclick: () => toggle(false) }, "Posponer a la semana que viene")));
+      h("div", {}, h("button", { class: "ghost small", style: "padding:0", onclick: () => toggle(false) }, "Posponer a la semana que viene")));
   }
   return null;  // not a deload week: the next one is shown at the foot of "Esta semana"
 }
@@ -249,12 +246,8 @@ function weekCard(data) {
   });
   return h("section", { class: "card" },
     h("h3", {}, "Esta semana"),
-    h("div", { class: "week" }, cells),
-    h("div", { class: "legend" },
-      h("span", {}, h("i", { style: "background:var(--good);border-color:var(--good)" }), "hecho"),
-      h("span", {}, h("i", { style: "border-color:var(--accent)" }), "programado"),
-      h("span", {}, h("i", { style: "border-color:var(--bad)" }), "no hecho"),
-      h("span", {}, h("i", { style: "border-color:var(--muted);border-style:dashed" }), "descanso")),
+    h("div", { class: "week" }, cells),   // tap a day to see what it is
+    pendingRows(data),
     nextDeloadRow(data));
 }
 
@@ -276,7 +269,7 @@ function dayMenu(d, data) {
   });
 }
 
-function progressCard(data) {
+function progressCard(data, skills) {
   const rows = data.progression.map((p) => {
     const last = p.last;
     let delta = h("span", { class: "delta flat" }, "—");
@@ -299,5 +292,6 @@ function progressCard(data) {
     h("div", {},
       h("h3", {}, "Progresión"),
       h("p", { class: "muted small", style: "margin:2px 0 0" }, "Mejor serie de la última sesión y cambio en ~4 semanas del 1RM estimado (o reps, o tiempo), sin descargas.")),
-    rows.length ? h("div", {}, rows) : h("p", { class: "empty" }, "Añade ejercicios a tu rutina."));
+    rows.length ? h("div", {}, rows) : h("p", { class: "empty" }, "Añade ejercicios a tu rutina."),
+    skills);
 }

@@ -24,21 +24,22 @@ test("Inicio shows each skill at a glance", { skip: !canRun }, async () => {
   await app.idle();
   await app.waitFor(`return !!document.querySelector(".skill-home")`);
   const card = await app.eval(`const c = document.querySelector(".skill-home");
-    return { title: c.querySelector("h2").textContent,
+    return { title: c.querySelector(".skill-home-name").textContent, inProgress: !!c.closest(".card")?.querySelector("h3")?.textContent.includes("Progresión"),
       stats: [...c.querySelectorAll(".skill-stat")].map((s) => [...s.children].map((x) => x.textContent)),
       practise: [...c.querySelectorAll("button")].map((b) => b.textContent) }`);
   assert.equal(card.title, "Pino");
+  assert.ok(card.inProgress);                       // at the foot of "Progresión"
   assert.deepEqual(card.stats, [
     ["Esta semana", "6,8 s", "mejor libre"],    // free: the wall hold doesn't count
     ["Típico", "5,5 s", "4 semanas"],
     ["Éxito", "38 %", "3 de 8"],
   ]);
-  assert.deepEqual(card.practise, ["Practicar"]);   // the app (the camera is native)
+  assert.deepEqual(card.practise, ["Practicar ›"]);   // the app (the camera is native)
 });
 
 test("Practicar starts today's workout with the skill's exercise and opens the camera", { skip: !canRun }, async () => {
   await app.eval(`window.__mock.Pose = { addListener: () => ({ remove() {} }), startLive: () => ({ min: 1, max: 1, zoom: 1 }) }; return true`);
-  await app.tap("Practicar");
+  await app.tap("Practicar ›");
   await app.waitFor(`return location.hash.startsWith("#/w/")`);
   await app.waitFor(`return !!document.querySelector(".live")`, 8000);
   const wid = await app.eval(`return location.hash.slice(4)`);
