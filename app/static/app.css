@@ -525,3 +525,6 @@ html.live-on body > *:not(.live) { visibility: hidden !important; }
 .live-btn { min-height: 52px; border-radius: 14px; border: 0; background: rgb(255 255 255 / .9); color: #111; font-size: 1rem; font-weight: 600; text-shadow: none; }
 .live-btn.primary { background: var(--accent, #2563eb); color: #fff; }
 .live-btn[hidden] + .live-btn { grid-column: 1 / -1; }
+.live-zoom { display: flex; gap: 6px; background: rgb(0 0 0 / .45); border-radius: 999px; padding: 4px; }
+.live-zoom-btn { min-width: 52px; height: 36px; border: 0; border-radius: 999px; background: transparent; color: #fff; font-weight: 600; }
+.live-zoom-btn.on { background: #fff; color: #111; }

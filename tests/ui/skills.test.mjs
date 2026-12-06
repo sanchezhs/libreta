@@ -79,7 +79,7 @@ async function liveMock() {
   await app.eval(`window.__poseL = {};
     window.__mock.Pose = {
       addListener: (ev, fn) => { window.__poseL[ev] = fn; return { remove() { delete window.__poseL[ev]; } }; },
-      startLive: () => ({}), record: () => ({}),
+      startLive: () => ({ min: 0.6, max: 10, zoom: 1 }), setZoom: (a) => ({ min: 0.6, max: 10, zoom: a.zoom }), record: () => ({}),
       stopLive: () => ({ video: ${JSON.stringify(VIDEO)} }),
       thumb: () => ({ url: "data:image/gif;base64,R0lGODlhAQABAAAAACw=" }),
     }; return true`);
@@ -95,7 +95,13 @@ test("live: Empezar records, holds are counted as they happen, Terminar saves th
   await app.clearCalls();
   await app.tap("En directo");
   await app.waitFor(`return document.documentElement.classList.contains("live-on") && !document.querySelector(".live-btn.primary").disabled`);
-  assert.deepEqual((await app.calls("Pose")).filter((c) => c.method === "startLive").map((c) => c.arg), [{ lens: "back" }]);
+  assert.deepEqual((await app.calls("Pose")).filter((c) => c.method === "startLive").map((c) => c.arg), [{ lens: "back", zoom: 1 }]);
+  // the ultra-wide lens (0.6×), chosen before starting and remembered for next time
+  assert.deepEqual(await app.eval(`return [...document.querySelectorAll(".live-zoom-btn")].map((b) => [b.textContent, b.classList.contains("on")])`),
+    [["0,6×", false], ["1×", true]]);
+  await app.tap("0,6×");
+  assert.deepEqual((await app.calls("Pose")).filter((c) => c.method === "setZoom").map((c) => c.arg), [{ zoom: 0.6 }]);
+  assert.equal(await app.eval(`return JSON.parse(localStorage.getItem("libreta.live.v1")).zoom.back`), 0.6);
   await app.tap("Empezar");
   await app.waitFor(`return document.querySelector(".live-btn.primary").textContent === "Terminar"`);
   assert.ok((await app.calls("Pose")).some((c) => c.method === "record"));
@@ -123,8 +129,10 @@ test("live: Empezar records, holds are counted as they happen, Terminar saves th
 
 test("live: going back while recording finishes and keeps the holds", { skip: !canRun }, async () => {
   await liveMock();
+  await app.clearCalls();
   await app.tap("En directo");
   await app.waitFor(`return !document.querySelector(".live-btn.primary")?.disabled`);
+  assert.deepEqual((await app.calls("Pose")).find((c) => c.method === "startLive").arg, { lens: "back", zoom: 0.6 });
   await app.tap("Empezar");
   await app.waitFor(`return document.querySelector(".live-btn.primary").textContent === "Terminar"`);
   await emit(video([[1, "up"], [3, "hand"], [1, "up"]], 30));

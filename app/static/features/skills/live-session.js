@@ -17,7 +17,9 @@ import { makeTrack } from "./analysis/pose.js";
 import { drawBones, fitRect } from "./analysis/draw.js";
 import { openVideoAnalysis, stemOf } from "./video-analysis.js";
 
-const prefs = stored("libreta.live.v1", { lens: "back" });
+// the camera and zoom last used (0.6× = the ultra-wide lens, as in the camera app)
+const prefs = stored("libreta.live.v1", { lens: "back", zoom: { back: 1, front: 1 } });
+const zoomLabel = (z) => `${(Math.round(z * 10) / 10).toLocaleString("es-ES")}×`;
 
 const STATUS = {
   null: "No te veo: que se vea todo el cuerpo",
@@ -41,11 +43,12 @@ export async function openLive(w, ex) {
   const rec = h("div", { class: "live-rec", hidden: true }, "● REC");
   const closeBtn = h("button", { class: "live-close", "aria-label": "Cerrar", onclick: () => history.back() }, "✕");
   const lensBtn = h("button", { class: "live-btn", onclick: () => switchLens() }, "Cambiar cámara");
+  const zoomBox = h("div", { class: "live-zoom", role: "group", "aria-label": "Zoom", hidden: true });
   const mainBtn = h("button", { class: "live-btn primary", disabled: true, onclick: () => (phase === "preview" ? begin() : finish()) }, "Empezar");
   const help = h("p", { class: "live-help" }, `${skill.filming} Cuando estés listo, pulsa Empezar: se graba el vídeo y se cuenta cada aguante.`);
   const root = h("div", { class: "live", role: "dialog", "aria-label": `En directo: ${ex.name}` },
     canvas,
-    h("div", { class: "live-top" }, closeBtn, rec),
+    h("div", { class: "live-top" }, closeBtn, zoomBox, rec),
     h("div", { class: "live-mid" }, status, timer, chips),
     h("div", { class: "live-bottom" }, help, h("div", { class: "live-actions" }, lensBtn, mainBtn)));
   document.body.append(root);
@@ -98,13 +101,28 @@ export async function openLive(w, ex) {
   const open = async () => {
     mainBtn.disabled = true;
     try {
-      session = await startLive({ lens }, { onPose, onStopped: (res) => { session = null; finish({ stopped: res }); } });
+      session = await startLive({ lens, zoom: prefs.get().zoom[lens] ?? 1 },
+        { onPose, onStopped: (res) => { session = null; finish({ stopped: res }); } });
+      showZoom(session.zoom);
       status.textContent = "Colócate donde se te vea entero";
       mainBtn.disabled = false;
     } catch (e) {
       toast(e?.code === "PERMISSION" ? "Sin permiso para usar la cámara." : `No se pudo abrir la cámara: ${e.message}`);
       quit();
     }
+  };
+  // Zoom choices: the widest the camera has (the ultra-wide lens, if it lets apps use
+  // it) and 1×. Chosen before starting, and remembered per camera.
+  const showZoom = ({ min, zoom }) => {
+    const options = min < 0.95 ? [min, 1] : [];
+    const pick = (z) => {
+      session?.setZoom(z);
+      prefs.set({ zoom: { ...prefs.get().zoom, [lens]: z } });
+      [...zoomBox.children].forEach((b) => b.classList.toggle("on", Number(b.dataset.z) === z));
+    };
+    zoomBox.replaceChildren(...options.map((z) => h("button", { class: `live-zoom-btn${Math.abs(z - zoom) < 0.05 ? " on" : ""}`,
+      "data-z": z, onclick: () => pick(z) }, zoomLabel(z))));
+    zoomBox.hidden = !options.length;
   };
   const switchLens = async () => {
     lens = lens === "back" ? "front" : "back";
@@ -122,7 +140,7 @@ export async function openLive(w, ex) {
     catch (e) { toast(`No se pudo grabar: ${e.message}`); mainBtn.disabled = false; return; }
     tracker = liveTracker(detector);
     phase = "recording";
-    help.hidden = true; lensBtn.hidden = true; rec.hidden = false;
+    help.hidden = true; lensBtn.hidden = true; zoomBox.hidden = true; rec.hidden = false;
     status.textContent = STATUS.out;
     mainBtn.textContent = "Terminar"; mainBtn.disabled = false;
   };

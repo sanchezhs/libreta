@@ -39,7 +39,9 @@ import java.util.concurrent.Executors;
  *   thumb({ uri, t, size })         → { url } (a JPEG data URL)
  * Live (LiveSession): the camera under the page, landmarks as "pose" events
  *   { t, w, h, pts, rec, mirrored }.
- *   startLive({ lens: "back" | "front" }) → when the preview runs (asks for the camera)
+ *   startLive({ lens: "back" | "front", zoom? }) → { min, max, zoom } when the preview runs
+ *                                   (asks for the camera); min < 1: an ultra-wide lens
+ *   setZoom({ zoom })               → { min, max, zoom }
  *   record()                        → when the video records (t then counts from its start)
  *   stopLive()                      → { video?: { uri, name, duration } } once the file is complete
  *   Going to the background stops it too, with a "stopped" event { video? }.
@@ -172,8 +174,10 @@ public class PosePlugin extends Plugin {
             public void status(JSObject st) { notifyListeners("status", st); }
         });
         live = s;
+        Double z = call.getDouble("zoom");
+        if (z != null) s.setZoom(z.floatValue());
         s.open((err) -> {
-            if (err == null) call.resolve();
+            if (err == null) call.resolve(s.zoomInfo());
             else { if (live == s) live = null; call.reject(err, "CAMERA"); }
         });
     }
@@ -182,6 +186,14 @@ public class PosePlugin extends Plugin {
     private void cameraAnswered(PluginCall call) {
         if (getPermissionState("camera") != PermissionState.GRANTED) { call.reject("Sin permiso para la cámara", "PERMISSION"); return; }
         startLive(call);
+    }
+
+    @PluginMethod
+    public void setZoom(PluginCall call) {
+        LiveSession s = live;
+        if (s == null) { call.reject("La cámara no está abierta"); return; }
+        s.setZoom(call.getFloat("zoom", 1f));
+        call.resolve(s.zoomInfo());
     }
 
     @PluginMethod

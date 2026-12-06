@@ -70,6 +70,8 @@ final class LiveSession {
     private final ExecutorService analysis = Executors.newSingleThreadExecutor();
 
     private PreviewView previewView;
+    private androidx.camera.core.Camera camera;
+    private Float zoom = null;   // asked before the camera was ready
     private android.graphics.drawable.Drawable webBackground;
     private ProcessCameraProvider provider;
     private Recorder recorder;
@@ -156,7 +158,8 @@ final class LiveSession {
 
         provider.unbindAll();
         CameraSelector lens = front ? CameraSelector.DEFAULT_FRONT_CAMERA : CameraSelector.DEFAULT_BACK_CAMERA;
-        provider.bindToLifecycle(activity, lens, preview, analyzer, video);
+        camera = provider.bindToLifecycle(activity, lens, preview, analyzer, video);
+        if (zoom != null) setZoom(zoom);
     }
 
     private double seconds(long elapsedNs) {
@@ -274,4 +277,41 @@ final class LiveSession {
     }
 
     boolean isRecording() { return recording != null; }
+
+    /**
+     * The camera's zoom range: { min, max, zoom }. Below 1 is the ultra-wide lens
+     * (0.6× in the camera app), on phones that have one and let apps use it.
+     */
+    JSObject zoomInfo() {
+        float[] r = zoomRange();
+        JSObject z = new JSObject();
+        z.put("min", r[0]); z.put("max", r[1]); z.put("zoom", r[2]);
+        return z;
+    }
+
+    /** [min, max, current] zoom ratio. */
+    private float[] zoomRange() {
+        float min = 1f, max = 1f, now = zoom != null ? zoom : 1f;
+        if (camera != null) {
+            androidx.camera.core.ZoomState st = camera.getCameraInfo().getZoomState().getValue();
+            if (st != null) { min = st.getMinZoomRatio(); max = st.getMaxZoomRatio(); now = st.getZoomRatio(); }
+            else if (Build.VERSION.SDK_INT >= 30) {
+                android.util.Range<Float> r = androidx.camera.camera2.interop.Camera2CameraInfo.from(camera.getCameraInfo())
+                    .getCameraCharacteristic(android.hardware.camera2.CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
+                if (r != null) { min = r.getLower(); max = r.getUpper(); }
+            }
+        }
+        return new float[] { min, max, now };
+    }
+
+    /** Zoom to `ratio` (clamped to the range), now or as soon as the camera is ready. */
+    void setZoom(float ratio) {
+        zoom = ratio;
+        activity.runOnUiThread(() -> {
+            if (camera == null) return;
+            float[] z = zoomRange();
+            float r = Math.max(z[0], Math.min(z[1], ratio));
+            camera.getCameraControl().setZoomRatio(r);
+        });
+    }
 }
