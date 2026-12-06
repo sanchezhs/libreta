@@ -4,3 +4,4 @@ data
 __pycache__
 tests
 app/static/vendor/mediapipe
+mobile

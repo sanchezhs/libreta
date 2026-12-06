@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from app/static/icon.svg (the barbell) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <group android:translateX="-1.44" android:translateY="-1.44" android:scaleX="0.42" android:scaleY="0.42">
+        <path android:fillColor="#FFFFFF" android:pathData="M10,26h2a2,2 0 0 1 2,2v8a2,2 0 0 1 -2,2h-2a2,2 0 0 1 -2,-2v-8a2,2 0 0 1 2,-2zM52,26h2a2,2 0 0 1 2,2v8a2,2 0 0 1 -2,2h-2a2,2 0 0 1 -2,-2v-8a2,2 0 0 1 2,-2zM17,20h3a2,2 0 0 1 2,2v20a2,2 0 0 1 -2,2h-3a2,2 0 0 1 -2,-2v-20a2,2 0 0 1 2,-2zM44,20h3a2,2 0 0 1 2,2v20a2,2 0 0 1 -2,2h-3a2,2 0 0 1 -2,-2v-20a2,2 0 0 1 2,-2zM22,30h20v4h-20z"/>
+    </group>
+</vector>

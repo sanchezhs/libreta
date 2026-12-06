@@ -396,3 +396,13 @@ def test_hold_type_can_be_corrected(client):
     assert (got["variant"], got["seconds"], got["metrics"]) == ("free", 8.8, {"jitter": 0.3})
     assert client.patch("/api/holds/nope", json={"variant": "free"}).status_code == 404
     assert client.patch("/api/holds/v%231.0", json={"variant": "Not a slug"}).status_code == 422
+
+
+def test_cors_allows_the_android_app(client):
+    res = client.options("/api/settings", headers={
+        "Origin": "https://localhost", "Access-Control-Request-Method": "PUT",
+        "Access-Control-Request-Headers": "content-type"})
+    assert res.status_code == 200
+    assert res.headers["access-control-allow-origin"] == "https://localhost"
+    other = client.get("/api/settings", headers={"Origin": "https://evil.example"})
+    assert "access-control-allow-origin" not in other.headers

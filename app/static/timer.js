@@ -8,8 +8,10 @@
 import { h } from "./dom.js";
 import { sheet } from "./ui.js";
 import { fmtDur } from "./format.js";
+import { cancelNotify, keepAwake, notifyAt, onBackground, vibrate } from "./native.js";
 
 const KEY = "libreta.timer.v1";
+const NOTIFY_IDS = [7001, 7002, 7003, 7004];   // one per target; only one timer runs at a time
 const COUNTDOWN = 3;
 
 export const runningTimer = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
@@ -31,10 +33,11 @@ function beep(freq = 880, ms = 180) {
     o.start(); o.stop(audio.currentTime + ms / 1000 + 0.02);
   } catch {}
 }
-const buzz = (p) => { try { navigator.vibrate?.(p); } catch {} };
+const buzz = (p) => vibrate(p);
 
 let lock = null;
 async function keepScreenOn(on) {
+  if (await keepAwake(on)) return;   // the Android app: native, the WebView may lack Wake Lock
   try {
     if (on && !lock && navigator.wakeLock && document.visibilityState === "visible") {
       lock = await navigator.wakeLock.request("screen");
@@ -103,6 +106,7 @@ export function openTimer({ name, setNo, targets = [], targetText, prev, resume,
     const secs = Math.floor(elapsed());
     clearInterval(tick);
     keepScreenOn(false);
+    cancelNotify(NOTIFY_IDS);
     forget();
     if (save && phase === "running" && secs > 0 && !saved) { saved = true; onSave(secs); }
     phase = "ready";
@@ -131,6 +135,19 @@ export function openTimer({ name, setNo, targets = [], targetText, prev, resume,
   const onVisible = () => { if (document.visibilityState === "visible" && phase !== "ready") { keepScreenOn(true); draw(); } };
   document.addEventListener("visibilitychange", onVisible);
 
+  // Android app: with the screen off or the app in the background JS stops, so the
+  // targets still ahead become notifications; back in the app, the beep takes over.
+  const stopBg = onBackground((away) => {
+    if (!away) { cancelNotify(NOTIFY_IDS); return; }
+    if (phase === "ready" || start == null) return;
+    notifyAt(targets.slice(reached, reached + NOTIFY_IDS.length).map((secs, i) => {
+      const last = reached + i === targets.length - 1;
+      return { id: NOTIFY_IDS[i], at: start + secs * 1000,
+               title: last ? "¡Objetivo cumplido!" : "Mínimo cumplido",
+               body: `${name} · serie ${setNo} · ${fmtDur(secs)}` };
+    }));
+  });
+
   close = sheet(() => [
     h("div", {},
       h("h2", { style: "margin:0" }, name),
@@ -143,6 +160,7 @@ export function openTimer({ name, setNo, targets = [], targetText, prev, resume,
   document.getElementById("sheet").onclick = null;
   close.closed.then(() => {
     document.removeEventListener("visibilitychange", onVisible);
+    stopBg();
     if (phase !== "ready") finish(true);
   });
 

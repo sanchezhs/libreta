@@ -1,0 +1,114 @@
+// The Android app (Capacitor, see mobile/): native features behind small helpers.
+// In the browser every helper is a no-op or falls back to the web API, so the PWA
+// works as before. No imports from npm: the native shell injects window.Capacitor
+// and its plugins (Capacitor.Plugins.*) before any of this runs.
+
+const cap = window.Capacitor;
+export const isNative = !!cap?.isNativePlatform?.();
+const plugin = (name) => (isNative ? cap.Plugins?.[name] : null);
+
+// ---------- server ----------
+// The PWA is served by the server itself, so "/api/..." is enough. The app loads
+// its files from the APK (https://localhost) and must call the server by name.
+// The default comes from the build (mobile/server.txt, not in git: build-www.mjs
+// writes it into index.html); Ajustes can change it.
+const SERVER_KEY = "libreta.server";
+export const DEFAULT_SERVER = window.LIBRETA_SERVER || "";
+export const serverUrl = () => {
+  if (!isNative) return "";
+  try { return (localStorage.getItem(SERVER_KEY) || DEFAULT_SERVER).replace(/\/+$/, ""); }
+  catch { return DEFAULT_SERVER; }
+};
+export const setServerUrl = (url) => {
+  try { url ? localStorage.setItem(SERVER_KEY, url.trim()) : localStorage.removeItem(SERVER_KEY); } catch {}
+};
+
+// ---------- notifications ----------
+// A hold that reaches its target while the screen is off or the app is in the
+// background: JS timers are paused then, so the OS has to fire the alert.
+let asked = false;
+async function canNotify(n) {
+  let { display } = await n.checkPermissions();
+  if (display !== "granted" && !asked) { asked = true; ({ display } = await n.requestPermissions()); }
+  return display === "granted";
+}
+
+/** Schedule alerts: [{ id, at (ms timestamp), title, body }]. Past ones are skipped. */
+export async function notifyAt(alerts) {
+  const n = plugin("LocalNotifications");
+  if (!n) return;
+  try {
+    if (!(await canNotify(n))) return;
+    const now = Date.now();
+    const list = alerts.filter((a) => a.at > now + 500).map((a) => ({
+      id: a.id, title: a.title, body: a.body,
+      schedule: { at: new Date(a.at), allowWhileIdle: true },
+      channelId: "timer",
+    }));
+    if (list.length) await n.schedule({ notifications: list });
+  } catch {}
+}
+
+export async function cancelNotify(ids) {
+  const n = plugin("LocalNotifications");
+  if (!n || !ids.length) return;
+  try { await n.cancel({ notifications: ids.map((id) => ({ id })) }); } catch {}
+}
+
+async function setupChannel() {
+  const n = plugin("LocalNotifications");
+  if (!n) return;
+  try {
+    await n.createChannel({
+      id: "timer", name: "Cronómetro", description: "Objetivo de tiempo cumplido",
+      importance: 5, visibility: 1, vibration: true,
+    });
+  } catch {}
+}
+
+// ---------- vibration, screen ----------
+/** Vibrate: a number (ms) or a pattern [on, off, on…], like navigator.vibrate. */
+export function vibrate(p) {
+  const hp = plugin("Haptics");
+  if (!hp) { try { navigator.vibrate?.(p); } catch {} return; }
+  const on = Array.isArray(p) ? p.filter((_, i) => i % 2 === 0) : [p];
+  const gaps = Array.isArray(p) ? p.filter((_, i) => i % 2 === 1) : [];
+  let t = 0;
+  on.forEach((ms, i) => {
+    setTimeout(() => hp.vibrate({ duration: ms }).catch(() => {}), t);
+    t += ms + (gaps[i] || 0);
+  });
+}
+
+/** Returns true if the native shell handled it; false means use the Wake Lock API. */
+export async function keepAwake(on) {
+  const k = plugin("KeepAwake");
+  if (!k) return false;
+  try { await (on ? k.keepAwake() : k.allowSleep()); } catch {}
+  return true;
+}
+
+/** Run cb(true) when the app goes to the background (or the screen turns off) and
+ *  cb(false) when it comes back. Returns a function that stops listening. */
+export function onBackground(cb) {
+  const vis = () => cb(document.visibilityState === "hidden");
+  document.addEventListener("visibilitychange", vis);
+  // The native events too: the WebView doesn't always report "hidden" in time.
+  const app = plugin("App"), subs = [];
+  if (app) {
+    // addListener gives the handle or a promise of it, depending on the Capacitor version
+    const add = (ev, fn) => Promise.resolve(app.addListener(ev, fn)).then((s) => subs.push(s), () => {});
+    add("pause", () => cb(true));
+    add("resume", () => cb(false));
+  }
+  return () => { document.removeEventListener("visibilitychange", vis); subs.forEach((s) => s.remove()); };
+}
+
+// ---------- app shell ----------
+export function initNative() {
+  if (!isNative) return;
+  document.documentElement.classList.add("native");
+  setupChannel();
+  // Android's back button needs nothing here: with no listener, Capacitor goes back
+  // in the WebView's history (hash routes, open sheets) and leaves the app at the start.
+}

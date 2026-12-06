@@ -1,12 +1,14 @@
 // Talking to the server: api() with a time limit and a clear "Sin conexión" error.
 import { todayISO } from "./format.js";
+import { isNative, serverUrl } from "./native.js";
 
 // fetch with a time limit: in a gym with one bar of signal a request can hang for
-// minutes, and the app must not freeze waiting for it.
+// minutes, and the app must not freeze waiting for it. Paths like "/api/..." go to
+// the server: the same origin in the browser, the configured one in the Android app.
 export async function fetchT(url, opts = {}, ms = 8000) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), ms);
-  try { return await fetch(url, { ...opts, signal: ctl.signal }); }
+  try { return await fetch(url.startsWith("/") ? serverUrl() + url : url, { ...opts, signal: ctl.signal }); }
   finally { clearTimeout(t); }
 }
 
@@ -19,6 +21,20 @@ export const setShowingSaved = (v) => { showingSaved = v; };
 // "get" after every GET: the save status (offline.js) shows whether the data is live.
 export const apiEvents = new EventTarget();
 
+// The Android app has no service worker: it keeps the last answer to each GET
+// itself (localStorage) and serves it the same way, marked X-Libreta-Offline.
+const SAVED = "libreta.get:";
+function savedCopy(url) {
+  let body = null;
+  try { body = localStorage.getItem(SAVED + url); } catch {}
+  return body == null
+    ? new Response("{}", { status: 503, headers: { "X-Libreta-Offline": "1" } })
+    : new Response(body, { status: 200, headers: { "Content-Type": "application/json", "X-Libreta-Offline": "1" } });
+}
+function keepCopy(url, res) {
+  res.clone().text().then((t) => { try { localStorage.setItem(SAVED + url, t); } catch {} }, () => {});
+}
+
 export async function api(path, { method = "GET", body, today = false } = {}) {
   const url = today ? `${path}${path.includes("?") ? "&" : "?"}today=${todayISO()}` : path;
   let res;
@@ -28,8 +44,10 @@ export async function api(path, { method = "GET", body, today = false } = {}) {
       headers: body ? { "Content-Type": "application/json" } : {},
       body: body ? JSON.stringify(body) : undefined,
     });
+    if (isNative && method === "GET" && res.ok) keepCopy(path, res);   // keyed without ?today, like sw.js
   } catch {
-    throw new OfflineError(method === "GET" ? "Sin conexión" : "Sin conexión: esto necesita internet. Inténtalo luego.");
+    if (isNative && method === "GET") res = savedCopy(path);
+    else throw new OfflineError(method === "GET" ? "Sin conexión" : "Sin conexión: esto necesita internet. Inténtalo luego.");
   }
   if (method === "GET") { showingSaved = res.headers.get("X-Libreta-Offline") === "1"; apiEvents.dispatchEvent(new Event("get")); }
   if (res.status === 503 && res.headers.get("X-Libreta-Offline")) throw new OfflineError("Sin conexión y sin datos guardados de esta pantalla");

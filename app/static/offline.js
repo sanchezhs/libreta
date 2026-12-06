@@ -4,6 +4,7 @@
 import { api, apiEvents, fetchT, isShowingSaved, setShowingSaved } from "./api.js";
 import { h } from "./dom.js";
 import { toast } from "./ui.js";
+import { isNative, serverUrl } from "./native.js";
 
 // Every set change goes to a queue persisted in localStorage *before* it is sent,
 // and leaves it only when the server confirms. Locking the phone, closing the tab
@@ -145,9 +146,12 @@ async function doFlush() {
 }
 
 function beacon() {
+  // The Android app calls another origin, and a JSON beacon can't pass CORS; the
+  // app keeps running for a while in the background, so a normal flush is enough.
+  if (isNative) { flush(); return; }
   const ops = Object.values(loadQueue());
   if (!ops.length || !navigator.sendBeacon) return;
-  navigator.sendBeacon("/api/sync", new Blob([JSON.stringify({ ops })], { type: "application/json" }));
+  navigator.sendBeacon(serverUrl() + "/api/sync", new Blob([JSON.stringify({ ops })], { type: "application/json" }));
 }
 
 // Back online after showing saved data: tell the app so it can reload the screen.

@@ -1,0 +1,13 @@
+{
+  "appId": "com.sanchezhs.libreta",
+  "appName": "Libreta",
+  "webDir": "www",
+  "android": {
+    "adjustMarginsForEdgeToEdge": "auto"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_libreta"
+    }
+  }
+}

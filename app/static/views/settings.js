@@ -1,11 +1,35 @@
-// Ajustes (gear in the top bar, or the bottom of Rutina): theme and deload weeks.
+// Ajustes (gear in the top bar, or the bottom of Rutina): theme, deload weeks and, in
+// the Android app, the server's address.
 import { h } from "../dom.js";
 import { toast } from "../ui.js";
 import { api } from "../api.js";
 import { getTheme, setTheme } from "../theme.js";
+import { DEFAULT_SERVER, isNative, serverUrl, setServerUrl } from "../native.js";
+
+// The Android app only: the server it talks to. Shown even when the server can't be
+// reached, since a wrong address is the likely reason.
+function serverCard() {
+  const input = h("input", { type: "url", inputmode: "url", autocomplete: "off", spellcheck: "false",
+    value: serverUrl(), placeholder: DEFAULT_SERVER || "https://servidor:8090" });
+  const save = async () => {
+    const url = input.value.trim().replace(/\/+$/, "");
+    if (url && !/^https?:\/\/[^/]+$/.test(url)) { toast("Escribe solo el servidor, p. ej. https://servidor:8090"); return; }
+    setServerUrl(url === DEFAULT_SERVER ? "" : url);   // "" = back to the build's default
+    input.value = serverUrl();
+    try { await api("/api/settings"); toast("Servidor guardado ✓ conectado"); }
+    catch { toast("Servidor guardado, pero ahora no responde"); }
+  };
+  return h("section", { class: "card" },
+    h("div", {},
+      h("h2", {}, "Servidor"),
+      h("p", { class: "muted small", style: "margin:4px 0 0" }, "Dónde se guardan los entrenos. Con Tailscale activo en el móvil.")),
+    h("label", { class: "field" }, "Dirección", input),
+    h("button", { onclick: save }, "Guardar"));
+}
 
 export async function renderSettings() {
-  const s = await api("/api/settings", { today: true });
+  // Settings need the server; in the app a failure still shows the server's address.
+  const s = await api("/api/settings", { today: true }).catch((e) => { if (isNative) return null; throw e; });
   const sel = (label, key, options, value, hint) => {
     const el = h("select", {}, options.map(([v, t]) => h("option", { value: v, selected: String(v) === String(value) }, t)));
     el.addEventListener("change", async () => {
@@ -31,7 +55,8 @@ export async function renderSettings() {
         h("h2", {}, "Tema"),
         h("p", { class: "muted small", style: "margin:4px 0 0" }, "Automático sigue el modo claro u oscuro del móvil. Se guarda en este dispositivo.")),
       themeSeg),
-    h("section", { class: "card" },
+    isNative ? serverCard() : null,
+    s && h("section", { class: "card" },
       h("div", {},
         h("h2", {}, "Descargas"),
         h("p", { class: "muted small", style: "margin:4px 0 0" },

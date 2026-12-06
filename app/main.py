@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -15,6 +16,11 @@ STATIC = Path(__file__).parent / "static"
 app = FastAPI(title="Libreta")
 for module in (home, routine, workouts, holds, lab):
     app.include_router(module.router)
+
+# The Android app (mobile/) loads its files from the APK, served at https://localhost
+# (capacitor://localhost on iOS), and calls this API from there: another origin.
+app.add_middleware(CORSMiddleware, allow_origins=["https://localhost", "capacitor://localhost"],
+                   allow_methods=["*"], allow_headers=["*"])
 
 # ---------- static ----------
 
