@@ -443,3 +443,48 @@ body.has-rest .toast { bottom: 136px; }
 .ex-name select.kind { width: auto; flex: none; min-height: 40px; padding: 0 4px; font-size: .85rem; }
 .ex-edit { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 340px) { .ex-meta { grid-template-columns: 52px auto minmax(0, 1fr) auto; gap: 6px; } }
+
+/* ---------- set entry: + Serie / + Varias, the number pad (ui/numpad.js) ---------- */
+.add-sets { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.add-sets .add-many { padding: 0 14px; }
+.quick-counts button { flex: 1 1 0; }
+.pad { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15;
+  max-width: 640px; margin: 0 auto; display: grid; gap: 8px;
+  padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
+  background: var(--surface); border-top: 1px solid var(--border); border-radius: 18px 18px 0 0;
+  box-shadow: 0 -6px 24px rgb(0 0 0 / .12); touch-action: manipulation; user-select: none; }
+.pad button { -webkit-tap-highlight-color: transparent; }
+.pad-head { display: grid; grid-template-columns: 64px 1fr 64px; gap: 8px; align-items: center; }
+.pad-step { min-height: 56px; font-size: 1.6rem; font-weight: 600; }
+.pad-show { text-align: center; display: grid; }
+.pad-value { font-size: 2rem; font-weight: 600; line-height: 1.1; }
+.pad-value.fresh { color: var(--accent); }
+.pad-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.pad-key { min-height: 52px; font-size: 1.35rem; font-weight: 500; background: var(--surface-2); border-color: transparent; }
+.pad-key:disabled { visibility: hidden; }
+.pad-foot { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
+.pad-foot button { min-height: 52px; }
+.pad-foot:has(.pad-next[hidden]) .pad-done { grid-column: 1 / -1; }
+body.has-pad { padding-bottom: calc(var(--pad-h, 340px) + 16px); }
+body.has-pad .tabs, body.has-pad .rest-bar { visibility: hidden; }
+input[inputmode="none"] { caret-color: transparent; }
+input[inputmode="none"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* the new-best moment: the row glows once */
+.set.best { animation: best 1.2s ease-out; border-radius: 10px; }
+.set.best .trend { animation: best-arrow 1.2s ease-out; }
+@keyframes best { 0% { background: color-mix(in srgb, var(--good) 35%, transparent); } 100% { background: transparent; } }
+@keyframes best-arrow { 0%, 30% { transform: scale(1.8); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .set.best, .set.best .trend { animation: none; } }
+
+/* ---------- session bar and "hecho" (views/workout/session-bar.js) ---------- */
+.session-bar { position: sticky; top: var(--topbar-h, 53px); z-index: 4; margin: -16px -16px 0;
+  display: flex; align-items: center; gap: 12px; padding: 6px 16px; min-height: 44px;
+  background: var(--bg); border-bottom: 1px solid var(--border); font-size: .9rem; color: var(--text-2); }
+.session-now { margin-left: auto; min-height: 36px; padding: 0 10px; border: 0; background: var(--accent-soft);
+  color: var(--accent); font-weight: 600; border-radius: 10px; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ex-actions { display: flex; align-items: flex-start; flex: none; }
+button.ex-done { font-size: 1.15rem; color: var(--muted); margin-top: -6px; }
+button.ex-done[aria-pressed="true"] { color: var(--good); }
+.ex-card.done { gap: 4px; padding-top: 10px; padding-bottom: 10px; }
+.ex-card.done .ex-title a { color: var(--text-2); }

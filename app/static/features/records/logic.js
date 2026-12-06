@@ -24,3 +24,15 @@ export const refSet = (ex, s) => {
   return i < 0 ? undefined : ex.last?.sets?.filter((x) => sameType(x, s))[i];
 };
 export const comparable = (w, ex) => !w.is_deload && ex.last?.sets?.length;
+
+/** A new best: `s` beats every comparable set of the same type last time (not just
+ *  the one at its position, which the ↑ already shows). Worth a small celebration. */
+export function beatsLastBest(w, ex, s) {
+  if (!comparable(w, ex) || !isFilled(s)) return false;
+  const timed = ex.kind === "time";
+  const refs = ex.last.sets.filter((x) => sameType(x, s));
+  const results = refs.map((r) => compareSets(s, r, timed));
+  // every set it can be compared with is beaten, and there is at least one
+  return results.length > 0 && results.every((c) => c > 0)
+    && refs.every((r) => timed || ((s.weight_kg || 0) > 0) === ((r.weight_kg || 0) > 0));
+}

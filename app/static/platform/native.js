@@ -76,6 +76,14 @@ async function setupChannel() {
 }
 
 // ---------- vibration, screen ----------
+/** Tactile feedback (platform/haptics.js says which, when). Returns false outside the app. */
+export function nativeHaptic({ impact, notification }) {
+  const hp = plugin("Haptics");
+  if (!hp) return false;
+  (impact ? hp.impact({ style: impact }) : hp.notification({ type: notification })).catch?.(() => {});
+  return true;
+}
+
 /** Vibrate: a number (ms) or a pattern [on, off, on…], like navigator.vibrate. */
 export function vibrate(p) {
   const hp = plugin("Haptics");

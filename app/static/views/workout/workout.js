@@ -9,6 +9,8 @@ import { showRestIdle } from "../../features/rest/rest.js";
 import { reminderDone } from "../../features/reminder/reminder.js";
 import { exerciseCard } from "./exercise-card.js";
 import { comparable, compareSets, refSet } from "../../features/records/logic.js";
+import { doneSet, setDone } from "../../features/session/done.js";
+import { sessionBar } from "./session-bar.js";
 
 export async function renderWorkout(wid) {
   let w = null;
@@ -45,8 +47,25 @@ export async function renderWorkout(wid) {
     w.status === "done" ? summary(w) : null);
   root.append(header);
 
+  const settings = await api("/api/settings").catch(() => null);
+  const weightStep = Number(settings?.weight_step) || 2.5;
   const timers = new Map();  // set id -> opens the stopwatch for that set
-  for (const ex of w.exercises) root.append(exerciseCard(w, ex, timers));
+  const done = doneSet(wid);
+  const card = (ex) => exerciseCard(w, ex, {
+    timers, weightStep, done: done.has(ex.id),
+    onDone: (on) => {
+      setDone(wid, ex.id, on);
+      on ? done.add(ex.id) : done.delete(ex.id);
+      const old = root.querySelector(`[data-ex="${ex.id}"]`);
+      const fresh = card(ex);
+      old.replaceWith(fresh);
+      bar?.update();
+      if (on) fresh.scrollIntoView({ block: "nearest" });
+    },
+  });
+  const bar = w.status === "open" ? sessionBar(w, done) : null;
+  if (bar) { root.prepend(bar.el); root.addEventListener("sets", bar.update); }
+  for (const ex of w.exercises) root.append(card(ex));
   // The app was closed while a hold was being timed: pick it up again.
   const t = runningTimer();
   if (t?.workout_id === wid && timers.has(t.set_id)) setTimeout(() => timers.get(t.set_id)({ start: t.start }));

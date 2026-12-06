@@ -122,6 +122,7 @@ export async function startApp({ native = true, width = 412, height = 915 } = {}
   await cdp.send("Page.enable");
   await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
   await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });   // focus events without a window
   if (native) await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: NATIVE_MOCK });
 
   const evaluate = async (expr) => {
@@ -141,7 +142,11 @@ export async function startApp({ native = true, width = 412, height = 915 } = {}
     text: (sel = "#view") => evaluate(`return document.querySelector(${JSON.stringify(sel)})?.innerText ?? null`),
     async open(hash = "#/", { reload = true } = {}) {
       if (reload) {
-        await cdp.send("Page.navigate", { url: `${base}/${hash}` });
+        const url = `${base}/${hash}`;
+        // the same URL with a hash would only scroll: reload it instead
+        const same = await evaluate(`return location.href === ${JSON.stringify(url)}`).catch(() => false);
+        await evaluate(`document.querySelector("#view")?.replaceChildren(); return true`).catch(() => {});
+        if (same) await cdp.send("Page.reload"); else await cdp.send("Page.navigate", { url });
         await waitFor(() => evaluate(`return document.readyState === "complete"`), 10000, "page load");
       } else await evaluate(`location.hash = ${JSON.stringify(hash)}`);
       await app.idle();

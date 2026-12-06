@@ -10,6 +10,8 @@ import { REST_CHOICES, restSettings, setRestSettings } from "../features/rest/re
 import { reminderSettings, setReminderSettings } from "../features/reminder/reminder.js";
 import { setTimerNotify, timerNotify } from "../features/stopwatch/stopwatch.js";
 import { fmtDur } from "../core/format.js";
+import { setEntrySettings, setSetEntrySettings } from "../features/sets/settings.js";
+import { hapticSettings, setHapticSettings } from "../platform/haptics.js";
 
 const intro = (title, text) => h("div", {}, h("h2", {}, title), h("p", { class: "muted small", style: "margin:4px 0 0" }, text));
 const check = (label, on, onchange, hint) => {
@@ -19,6 +21,17 @@ const check = (label, on, onchange, hint) => {
     h("label", { class: "check" }, box, label),
     hint ? h("span", { class: "muted small", style: "padding-left:28px" }, hint) : null);
 };
+
+// Entering sets: the app's number pad, and vibration on taps. Both on by default and
+// both can go: the system keyboard and a silent phone still do the job.
+function entryCard() {
+  return h("section", { class: "card" },
+    intro("Apuntar series", "Se guarda en este dispositivo."),
+    check("Teclado numérico de la app", setEntrySettings().pad, (on) => { setSetEntrySettings({ pad: on }); toast("Guardado"); },
+      "Grande, con − y + (los kilos van de lo que digas en Descargas). Si no, el teclado del móvil."),
+    check("Vibrar al tocar", hapticSettings().on, (on) => { setHapticSettings({ on }); toast("Guardado"); },
+      "Al añadir, borrar o deshacer una serie, y al superar la última vez."));
+}
 
 // Optional rest countdown between sets (rest.js). Off by default.
 function restCard() {
@@ -114,6 +127,7 @@ export async function renderSettings() {
         h("h2", {}, "Tema"),
         h("p", { class: "muted small", style: "margin:4px 0 0" }, "Automático sigue el modo claro u oscuro del móvil. Se guarda en este dispositivo.")),
       themeSeg),
+    entryCard(),
     restCard(),
     isNative ? notificationsCard() : null,
     isNative ? serverCard() : null,

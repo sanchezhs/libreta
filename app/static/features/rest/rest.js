@@ -10,7 +10,8 @@ import { h } from "../../core/dom.js";
 import { stored, storedValue } from "../../core/store.js";
 import { fmtDur } from "../../core/format.js";
 import { beep } from "../../platform/sound.js";
-import { cancelNotify, notifyAt, onBackground, vibrate } from "../../platform/native.js";
+import { cancelNotify, notifyAt, onBackground } from "../../platform/native.js";
+import { haptic } from "../../platform/haptics.js";
 
 const NOTIFY_ID = 7101;
 export const REST_CHOICES = [60, 90, 120, 150, 180, 240, 300];
@@ -74,7 +75,7 @@ function stop() {
 function finish(alert) {
   stop();
   doneAt = Date.now();
-  if (alert) { beep(990, 250); setTimeout(() => beep(1320, 400), 300); vibrate([200, 100, 300]); }
+  if (alert) { beep(990, 250); setTimeout(() => beep(1320, 400), 300); haptic("end"); }
   draw();
   setTimeout(draw, 6000);   // "¡Listo!" goes away by itself
 }

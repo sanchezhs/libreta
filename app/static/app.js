@@ -83,6 +83,10 @@ async function route() {
 }
 
 applyTheme();   // also sets the browser bar color for a forced theme
+// The top bar's height, for what sticks under it (the session bar).
+const topbarEl = document.querySelector(".topbar");
+const measureTopbar = () => document.documentElement.style.setProperty("--topbar-h", `${topbarEl.offsetHeight}px`);
+new ResizeObserver(measureTopbar).observe(topbarEl);
 nav.setRenderer(route);
 
 // When the connection comes back, swap saved data for fresh data, unless you are

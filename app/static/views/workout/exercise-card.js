@@ -1,5 +1,8 @@
 // One exercise of a workout: its sets (reps × kg, or time × kg), "last time", the
 // ↑/↓ against it, the stopwatch or the video analysis, delete with undo, and its menu.
+// It wires features together: set entry (copy, several at once, the pad), records
+// (↑ and the new-best moment), rest, haptics, and "hecho" (folds the card).
+// Every change to its sets fires a "sets" event on the card, for the session header.
 import * as nav from "../../core/nav.js";
 import { h } from "../../core/dom.js";
 import { sheet, toast } from "../../ui/overlays.js";
@@ -9,7 +12,12 @@ import { flush, getDraft, putDraft, queueDel, queuePut } from "../../data/offlin
 import { openTimer } from "../../features/stopwatch/stopwatch.js";
 import { autoRest } from "../../features/rest/rest.js";
 import { SKILLS } from "../../features/skills/skills.js";
-import { comparable, compareSets, refSet } from "../../features/records/logic.js";
+import { beatsLastBest, comparable, compareSets, refSet } from "../../features/records/logic.js";
+import { changingField, nextValues, step } from "../../features/sets/logic.js";
+import { openQuickAdd } from "../../features/sets/quick-add.js";
+import { setEntrySettings } from "../../features/sets/settings.js";
+import { usePad } from "../../ui/numpad.js";
+import { haptic } from "../../platform/haptics.js";
 
 /** The skill variant of a video set ({ label, short }), if any. */
 const variantOf = (ex, s) => (s.variant ? SKILLS[ex.skill]?.variants[s.variant] : null);
@@ -25,11 +33,15 @@ function byType(ex, sets) {
   return [...groups].map(([k, g]) => [k ? `${variantOf(ex, g[0])?.short || k}:` : "", g]);
 }
 
-export function exerciseCard(w, ex, timers) {
+/** opts: { timers (set id → open its stopwatch), weightStep, done, onDone(on) } */
+export function exerciseCard(w, ex, { timers, weightStep = 2.5, done = false, onDone }) {
   const timed = ex.kind === "time";
+  const pad = setEntrySettings().pad;
+  const celebrated = new WeakSet();   // sets already celebrated as a new best
   const video = timed && !!SKILLS[ex.skill];   // its sets name their type: "Libre ›" (wider column)
   const list = h("div", { class: `sets${timed ? " timed" : ""}${video ? " video" : ""}` });
-  const card = h("section", { class: "card" });
+  const card = h("section", { class: "card ex-card", "data-ex": ex.id });
+  const changed = () => card.dispatchEvent(new CustomEvent("sets", { bubbles: true }));
 
   const goal = ex.target_reps ? (timed ? targetTime(ex.target_reps) : `${ex.target_reps} reps`) : null;
   const target = ex.target_sets && ex.target_reps ? `${ex.target_sets} × ${timed ? goal : ex.target_reps}`
@@ -40,8 +52,21 @@ export function exerciseCard(w, ex, timers) {
     h("div", { class: "ex-title" },
       h("a", { href: `#/ejercicio/${ex.id}` }, ex.name),
       target ? h("div", { class: "muted small" }, `Objetivo ${target}`) : null),
-    h("button", { class: "icon ghost ex-menu", "aria-label": `Opciones de ${ex.name}`, onclick: () => exerciseMenu(w, ex) }, "⋯"));
+    h("div", { class: "ex-actions" },
+      w.status === "open" && onDone ? h("button", {
+        class: "icon ghost ex-done", "aria-pressed": String(done), "aria-label": `${ex.name}: hecho`, title: "Hecho: plegar la tarjeta",
+        onclick: () => { haptic("done"); onDone(!done); },
+      }, "✓") : null,
+      h("button", { class: "icon ghost ex-menu", "aria-label": `Opciones de ${ex.name}`, onclick: () => exerciseMenu(w, ex) }, "⋯")));
   card.append(head);
+  if (done) {
+    // folded: what was done, in one line; ✓ again unfolds it
+    const filled = ex.sets.filter(isFilled);
+    card.classList.add("done");
+    card.append(h("div", { class: "muted small num ex-folded" },
+      filled.length ? [fmtSets(filled), unitOf(filled)] : "Sin series"));
+    return card;
+  }
 
   if (ex.suggestion && ex.suggestion.sets.length) {
     card.append(h("div", { class: "hint deload" },
@@ -82,9 +107,34 @@ export function exerciseCard(w, ex, timers) {
     const kg = h("input", {
       type: "text", inputmode: "decimal", "aria-label": "Kilos", value: fmtKg(s.weight_kg), enterkeyhint: "done",
     });
+    reps.dataset.field = timed ? "seconds" : "reps";
+    kg.dataset.field = "weight_kg";
+    if (pad) {
+      const no = () => ex.sets.indexOf(s) + 1;
+      const nextInput = (input) => () => {
+        const all = [...list.querySelectorAll("input")];
+        return all[all.indexOf(input) + 1] || null;
+      };
+      usePad(reps, {
+        kind: timed ? "time" : "int", label: () => `Serie ${no()} · ${timed ? "tiempo" : "reps"}`, next: nextInput(reps),
+        step: (dir) => timed ? fmtDur(step(parseDur(reps.value), dir, "seconds")) : String(step(parseNum(reps.value), dir, "reps")),
+      });
+      usePad(kg, {
+        kind: "decimal", label: () => `Serie ${no()} · kg`, next: nextInput(kg),
+        step: (dir) => fmtKg(step(parseNum(kg.value), dir, "weight_kg", weightStep)),
+      });
+    }
     const trend = h("span", { class: "trend" });
-    const showTrend = () => {
+    const showTrend = (quiet) => {
       const c = comparable(w, ex) ? compareSets(s, refSet(ex, s), timed) : 0;
+      // the moment: a set typed now that beats everything of last time
+      if (!quiet && !celebrated.has(s) && beatsLastBest(w, ex, s)) {
+        celebrated.add(s);
+        haptic("best");
+        row.classList.add("best");
+        row.addEventListener("animationend", () => row.classList.remove("best"), { once: true });
+        toast("¡Mejor que todo lo de la última vez!", { duration: 2500 });
+      }
       trend.textContent = c > 0 ? "↑" : c < 0 ? "↓" : "";
       trend.className = `trend${c > 0 ? " up" : c < 0 ? " down" : ""}`;
       trend.setAttribute("aria-label", c > 0 ? "mejor que la última vez" : c < 0 ? "peor que la última vez" : "");
@@ -100,6 +150,7 @@ export function exerciseCard(w, ex, timers) {
       s.weight_kg = parseNum(kg.value);
       save(s);
       showTrend();
+      changed();
     };
     reps.addEventListener("input", onChange);
     kg.addEventListener("input", onChange);
@@ -125,7 +176,7 @@ export function exerciseCard(w, ex, timers) {
           if (!ex.sets.includes(s)) return;  // the set was deleted meanwhile
           s.seconds = secs; s.reps = null;
           reps.value = fmtDur(secs);
-          save(s); showTrend();
+          save(s); showTrend(); changed();
           toast(`${fmtDur(secs)} guardado en la serie ${ex.sets.indexOf(s) + 1}`);
           if (w.status === "open") autoRest(ex.name);
         },
@@ -148,55 +199,68 @@ export function exerciseCard(w, ex, timers) {
           // Gone from the screen at once; really deleted only if not undone in 5 s
           // (or when the app goes to the background), so a stray tap costs nothing.
           const at = ex.sets.indexOf(s), next = row.nextSibling;
+          haptic("delete");
           ex.sets = ex.sets.filter((x) => x !== s);
-          row.remove(); renumber(); refreshTrends();
+          row.remove(); renumber(); refreshTrends(); changed();
           const commit = () => { document.removeEventListener("visibilitychange", onHide); queueDel(s.id); timers.delete(s.id); };
           const onHide = () => { if (document.hidden) t.dismiss(); };
           const t = toast(`Serie ${at + 1} borrada`, {
             action: "Deshacer", onTimeout: commit,
             onAction: () => {
               document.removeEventListener("visibilitychange", onHide);
+              haptic("undo");
               ex.sets.splice(at, 0, s);
               list.insertBefore(row, next && next.parentNode === list ? next : null);
-              renumber(); refreshTrends();
+              renumber(); refreshTrends(); changed();
             },
           });
           document.addEventListener("visibilitychange", onHide);
         },
       }, "✕"));
-    row._trend = showTrend;
+    row._trend = () => showTrend(true);
     list.append(row);
-    renumber(); showTrend();
-    if (focus) reps.focus();
+    renumber(); showTrend(true);
+    if (focus) (focus === "weight_kg" ? kg : reps).focus();
   };
 
   for (const s of ex.sets) addRow(s, false);
 
-  const addBtn = h("button", {
-    class: "block", onclick: () => {
-      const i = ex.sets.length;
-      const prev = ex.sets.at(-1);
-      const ref = prev
-        || ex.suggestion?.sets?.[i] || ex.suggestion?.sets?.at(-1)
-        || ex.last?.sets?.[i] || ex.last?.sets?.at(-1);
-      const s = {
-        id: uuid(),
-        position: (prev?.position ?? -1) + 1,
-        reps: timed ? null : ref?.reps ?? null,
-        seconds: timed ? ref?.seconds ?? null : null,
-        weight_kg: ref?.weight_kg ?? null,
-      };
+  /** New sets with these values, saved and shown; the last one's field `focus` is focused. */
+  const addSets = (values, count = 1, focus = null) => {
+    for (let k = 0; k < count; k++) {
+      const s = { id: uuid(), position: (ex.sets.at(-1)?.position ?? -1) + 1, ...values };
       ex.sets.push(s);
       save(s);
-      // "+ Serie" with values copied from the last one is how most sets get logged.
-      // Not for timed ones: there it comes before the hold, and saving the stopwatch
-      // starts the rest instead.
-      if (w.status === "open" && !timed && isFilled(s)) autoRest(ex.name);
-      // A timed set starts empty-handed only if there is nothing to copy; the
-      // keyboard doesn't pop up for it, since you may want the stopwatch instead.
-      addRow(s, !timed && s.reps == null);
+      addRow(s, k === count - 1 ? focus : null);
+    }
+    haptic("add");
+    changed();
+    // Logging sets starts the rest only if "Empezar solo" is on (off by default).
+    // Not for timed ones: there "+ Serie" comes before the hold, and the stopwatch
+    // starts the rest when it saves.
+    if (w.status === "open" && !timed && isFilled(ex.sets.at(-1))) autoRest(ex.name);
+  };
+
+  // "+ Serie" copies the last set and puts you on the value that usually changes (with
+  // the pad: one tap to correct it, none if it's right; with the system keyboard only
+  // when there was nothing to copy). Timed sets aren't focused: you may want the stopwatch.
+  const addBtn = h("button", {
+    class: "block", onclick: () => {
+      const values = nextValues(ex);
+      const field = changingField(ex);
+      addSets(values, 1, timed ? null : pad || values[field] == null ? field : null);
     },
   }, "+ Serie");
+  const manyBtn = h("button", {
+    class: "add-many", "aria-label": "Añadir varias series iguales", onclick: () => {
+      const left = (ex.target_sets || 0) - ex.sets.filter(isFilled).length;
+      openQuickAdd({
+        name: ex.name, timed, values: nextValues(ex), count: left > 1 ? left : 3,
+        onAdd: ({ count, reps, seconds, weight_kg }) => addSets({ reps, seconds, weight_kg }, count),
+      });
+    },
+  }, "+ Varias");
+  const addRowBtns = h("div", { class: "add-sets" }, addBtn, manyBtn);
 
   // Static skills (handstand…) are logged from a video of the session by default;
   // typing or timing a set by hand still works for days without video.
@@ -207,7 +271,7 @@ export function exerciseCard(w, ex, timers) {
   }, fromVideo ? "Analizar vídeos" : "Registrar con vídeo") : null;
   if (fromVideo) addBtn.className = "ghost block";
 
-  card.append(labels, list, ...(fromVideo ? [videoBtn, addBtn] : [addBtn, videoBtn].filter(Boolean)));
+  card.append(labels, list, ...(fromVideo ? [videoBtn, addRowBtns] : [addRowBtns, videoBtn].filter(Boolean)));
   labels.hidden = !ex.sets.length;
   return card;
 }

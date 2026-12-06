@@ -10,6 +10,7 @@ import { stored } from "../../core/store.js";
 import { sheet } from "../../ui/overlays.js";
 import { fmtDur } from "../../core/format.js";
 import { cancelNotify, keepAwake, notifyAt, onBackground, vibrate } from "../../platform/native.js";
+import { haptic } from "../../platform/haptics.js";
 import { beep } from "../../platform/sound.js";
 
 const KEY = "libreta.timer.v1";
@@ -70,7 +71,7 @@ export function openTimer({ name, setNo, targets = [], targetText, prev, resume,
       reached++;
       const last = reached === targets.length;
       beep(last ? 1320 : 990, last ? 500 : 250);
-      buzz(last ? [200, 100, 200, 100, 400] : [250]);
+      last ? haptic("end") : buzz(250);
       status.textContent = last ? "¡Objetivo cumplido!" : `Mínimo cumplido · sigue hasta ${fmtDur(targets.at(-1))}`;
     }
     clock.className = `timer-clock num${reached ? " reached" : ""}`;
