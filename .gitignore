@@ -10,7 +10,7 @@ wheels/
 .venv
 
 # App data
-data/
+/data/
 
 # MediaPipe (scripts/fetch-mediapipe.sh)
 app/static/vendor/mediapipe/
