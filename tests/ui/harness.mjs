@@ -63,10 +63,21 @@ class Cdp {
       } else if (d.method) this.listeners.forEach((l) => l(d));
     });
   }
-  ready() { return new Promise((r) => this.ws.addEventListener("open", r, { once: true })); }
-  send(method, params = {}) {
+  ready() {
+    return new Promise((r, ko) => {
+      const timer = setTimeout(() => ko(new Error("Chrome's debugging socket didn't open in 15 s")), 15000);
+      this.ws.addEventListener("open", () => { clearTimeout(timer); r(); }, { once: true });
+    });
+  }
+  /** A CDP command; one Chrome never answers (a page navigating away mid-evaluate…)
+   *  fails after `ms` and says which, instead of hanging the whole run. */
+  send(method, params = {}, ms = 30000) {
     const id = ++this.id;
-    return new Promise((ok, ko) => { this.pending.set(id, { ok, ko }); this.ws.send(JSON.stringify({ id, method, params })); });
+    return new Promise((ok, ko) => {
+      const timer = setTimeout(() => { this.pending.delete(id); ko(new Error(`no answer from Chrome to ${method} in ${ms / 1000} s`)); }, ms);
+      this.pending.set(id, { ok: (v) => { clearTimeout(timer); ok(v); }, ko: (e) => { clearTimeout(timer); ko(e); } });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
   }
   on(fn) { this.listeners.push(fn); }
 }

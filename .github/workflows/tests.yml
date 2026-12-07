@@ -13,7 +13,7 @@ concurrency:
 jobs:
   tests:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -40,4 +40,4 @@ jobs:
         run: |
           # the harness skips the UI tests without Chrome: here that would hide them
           test -x /usr/bin/google-chrome-stable -o -x /usr/bin/google-chrome
-          node --test --test-concurrency=2 tests/ui
+          node --test --test-concurrency=2 --test-timeout=120000 tests/ui

@@ -27,7 +27,7 @@ test("the status bar icons follow the app's theme", { skip: !canRun }, async () 
 test("a forced theme is applied again when the app starts", { skip: !canRun }, async () => {
   await pick("Oscuro");
   await app.clearCalls();
-  await app.eval(`location.reload(); return true`);
-  await app.waitFor(`return document.readyState === "complete" && (window.__calls || []).some((c) => c.plugin === "SystemBars")`);
+  await app.open("#/ajustes");   // a real new load (reloading inside an evaluate can lose Chrome's answer)
+  await app.waitFor(`return (window.__calls || []).some((c) => c.plugin === "SystemBars")`);
   assert.deepEqual(await styles(), ["DARK"]);
 });
