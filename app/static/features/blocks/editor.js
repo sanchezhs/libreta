@@ -27,10 +27,12 @@ const text = (value, onchange, attrs = {}) => {
  * @param start     a new block's default start (a Monday)
  * @param today     YYYY-MM-DD
  * @param onSaved   called after saving or deleting
+ * @param template  a new block's template (default: the first)
  */
-export function openBlockEditor({ block, templates, exercises, start, today, onSaved }) {
-  let f = formFrom(block, { template: block ? null : templates[0], start });
-  let shownTemplate = block ? templates.find((t) => t.id === block.template_id) || null : templates[0];
+export function openBlockEditor({ block, templates, exercises, start, today, onSaved, template = null }) {
+  const first = template || templates[0] || null;
+  let f = formFrom(block, { template: block ? null : first, start });
+  let shownTemplate = block ? templates.find((t) => t.id === block.template_id) || null : first;
 
   sheet((close) => {
     const name = text(f.name, (v) => { f.name = v; }, { maxlength: 60, "aria-label": "Nombre" });

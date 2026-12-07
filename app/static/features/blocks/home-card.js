@@ -3,6 +3,21 @@
 import { h } from "../../core/dom.js";
 import { fmtBest, fmtDayMonth, fmtGoal, fmtRange, repsHint, weekLabel, weekSegments } from "./logic.js";
 
+// A block that ended and wasn't reviewed: offered once; "Ahora no" skips it for good.
+function reviewCard(due, onSkip) {
+  return h("section", { class: "card block-review-due" },
+    h("div", {}, h("div", { class: "eyebrow" }, "Bloque terminado"), h("h3", { class: "block-name" }, due.name)),
+    h("p", { class: "muted small", style: "margin:0" }, `${fmtRange(due.start_date, due.end_date)}. Mira cómo ha ido cada ejercicio y, si quieres, apunta qué cambiarías.`),
+    h("div", { class: "row" },
+      h("a", { class: "btn primary", href: `#/bloques/${due.id}` }, "Ver resumen"),
+      h("button", { class: "ghost", onclick: onSkip }, "Ahora no")));
+}
+
+/** Inicio's block cards: the review of the last block if due, and the current block. */
+export function blockCards(status, { onSkipReview } = {}) {
+  return [status?.review_due ? reviewCard(status.review_due, () => onSkipReview?.(status.review_due.id)) : null, blockCard(status)];
+}
+
 export function blockCard(status) {
   const cur = status?.current;
   if (!cur) {

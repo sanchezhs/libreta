@@ -10,6 +10,7 @@ uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8090
 uv run pytest            # API and training rules
 node --test tests/js     # front-end rules and architecture
 node --test tests/ui     # flows in headless Chrome (needs Chrome and .venv)
+scripts/check-prod.sh    # the real thing: checks on a copy of the server's DB + the live API
 ```
 
 Datos en `data/libreta.db` (SQLite). Copia de seguridad: copiar ese archivo.

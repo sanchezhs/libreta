@@ -551,3 +551,57 @@ def test_block_deload_uses_its_factors(client):
     ex = client.get("/api/plan?today=2026-12-08").json()["days"][0]["exercises"][0]
     assert ex["suggestion"]["rir"] == "2-3"
     assert ex["suggestion"]["sets"] == [{"reps": 10, "seconds": None, "weight_kg": 40.0}] * 2
+
+
+def test_block_detail_review_and_home(client):
+    day = setup_day(client)
+    fondos = client.get("/api/routine").json()["days"][0]["exercises"][0]["id"]
+    client.put("/api/settings", json={"deload_every_weeks": 0})
+    for i, (d, kg) in enumerate((("2026-11-25", 40), ("2026-12-02", 50))):
+        client.post("/api/sync", json={"ops": [{"op": "start", "id": f"w{i}", "ts": 1, "data": {"date": d, "routine_day_id": day}},
+                                               put(f"s{i}", f"w{i}", fondos, 2, 10, kg)]})
+    bid = client.post("/api/blocks?today=2026-12-07", json=block_body(goals=[{"exercise_id": fondos, "weight_kg": 60, "reps": 11}])).json()["id"]
+
+    d = client.get(f"/api/blocks/{bid}?today=2026-12-07").json()
+    assert (d["started"], d["ended"], d["deload_start"]) == (True, False, "2026-12-21")
+    assert [(r["name"], r["trend"], r["goal"]) for r in d["summary"]] == [("Fondos", "up", True)]
+    assert client.get("/api/home?today=2026-12-20").json()["block"]["review_due"] is None
+    assert client.get("/api/home?today=2026-12-28").json()["block"]["review_due"]["id"] == bid
+
+    assert client.put(f"/api/blocks/{bid}/review", json={"review": "  Fondos de 40 a 50 kg.  "}).status_code == 200
+    assert client.get("/api/home?today=2026-12-28").json()["block"]["review_due"] is None
+    b = next(b for b in client.get("/api/blocks").json()["blocks"] if b["id"] == bid)
+    assert b["review"] == "Fondos de 40 a 50 kg." and b["reviewed_at"]
+    assert client.get("/api/blocks/999").status_code == 404
+    assert client.put("/api/blocks/999/review", json={}).status_code == 404
+
+
+def test_skipping_the_review(client):
+    bid = client.post("/api/blocks?today=2026-12-07", json=block_body()).json()["id"]
+    client.put(f"/api/blocks/{bid}/review", json={"review": ""})
+    assert client.get("/api/home?today=2026-12-28").json()["block"]["review_due"] is None
+    assert next(b for b in client.get("/api/blocks").json()["blocks"])["review"] is None
+
+
+def test_templates_can_be_edited_without_touching_blocks(client):
+    t = {x["name"]: x for x in client.get("/api/blocks").json()["templates"]}
+    bid = client.post("/api/blocks", json=block_body(template_id=t["Fuerza"]["id"], reps_main="4-6")).json()["id"]
+    body = {"name": "Fuerza", "weeks": 4, "deload_last": True, "reps_main": "3-5", "rir": "1-2"}
+    assert client.put(f"/api/block-templates/{t['Fuerza']['id']}", json=body).status_code == 200
+    assert client.put(f"/api/block-templates/{t['Fuerza']['id']}", json={**body, "name": "pico"}).status_code == 409
+    new = client.post("/api/block-templates", json={**body, "name": "Lastrados"}).json()["id"]
+    got = {x["name"]: x for x in client.get("/api/blocks").json()["templates"]}
+    assert got["Fuerza"]["reps_main"] == "3-5" and got["Lastrados"]["id"] == new
+    assert list(got)[-1] == "Lastrados"                                   # added at the end
+    assert client.get("/api/blocks").json()["blocks"][0]["reps_main"] == "4-6"   # the block kept its copy
+    client.delete(f"/api/block-templates/{t['Fuerza']['id']}")
+    assert client.get("/api/blocks").json()["blocks"][0]["template_id"] is None
+    assert client.put("/api/block-templates/999", json=body).status_code == 404
+
+
+def test_progress_has_blocks_for_the_charts(client):
+    client.post("/api/blocks", json=block_body())
+    client.post("/api/blocks", json=block_body(name="Fuerza", start_date="2026-12-28", weeks=3, deload_last=False))
+    blocks = client.get("/api/progress").json()["blocks"]
+    assert [(b["name"], b["start_date"], b["end_date"], b["deload_start"]) for b in blocks] == [
+        ("Hipertrofia", "2026-11-23", "2026-12-27", "2026-12-21"), ("Fuerza", "2026-12-28", "2027-01-17", None)]

@@ -73,7 +73,9 @@ function tooltipBox(wrap) {
 
 /**
  * series: [{ name, color, points: [{ t, v, hollow?, note? }] }]
- * opts: { yFormat, valueFormat, height, endLabels, baseline, gap (ms), label }
+ * opts: { yFormat, valueFormat, height, endLabels, baseline, gap (ms), label,
+ *         bands: [{ t0, t1, label, d0? }] shaded periods behind the data (e.g. training
+ *         blocks; d0: where a final stretch drawn apart starts, e.g. a deload week) }
  */
 export function lineChart(series, opts = {}) {
   const fmtY = opts.yFormat || ((v) => String(Math.round(v)));
@@ -98,6 +100,22 @@ export function lineChart(series, opts = {}) {
     t.textContent = tk.label;
     g.append(t);
   }
+  // bands behind everything, clipped to the plotted time range; a name only if it fits
+  (opts.bands || []).forEach((b, i) => {
+    const a = Math.max(b.t0, t0), z = Math.min(b.t1, t1);
+    if (z <= a) return;
+    const xa = x(a), w = x(z) - xa;
+    g.append(svg("rect", { class: `viz-band${i % 2 ? " alt" : ""}`, x: xa, y: f.M.t, width: w, height: f.ih }));
+    if (b.d0 != null && b.d0 < z) {
+      const xd = x(Math.max(b.d0, a));
+      g.append(svg("rect", { class: "viz-band deload", x: xd, y: f.M.t, width: x(z) - xd, height: f.ih }));
+    }
+    if (b.label && w > b.label.length * 6.5 + 8) {
+      const t = svg("text", { class: "viz-band-label", x: xa + 4, y: f.M.t + 11 });
+      t.textContent = b.label;
+      g.append(t);
+    }
+  });
   if (opts.baseline != null && opts.baseline >= lo && opts.baseline <= hi) {
     g.append(svg("line", { class: "baseline", x1: f.M.l, x2: f.W - f.M.r, y1: y(opts.baseline), y2: y(opts.baseline) }));
   }

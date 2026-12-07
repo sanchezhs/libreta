@@ -210,3 +210,88 @@ def _sets(conn, ex, day, sets):
     for i, (reps, kg) in enumerate(sets):
         conn.execute("INSERT INTO set_entry(id, workout_id, exercise_id, position, reps, weight_kg) VALUES (?, ?, ?, ?, ?, ?)",
                      (f"{wid}-{i}-{reps}-{kg}", wid, ex, i, reps, kg))
+
+
+# ---------- end of block: summary, stall rule, review ----------
+# Sessions from the real Block 1 (Hipertrofia, Nov 23 – Dec 27 2026), deload week of
+# Nov 16 marked as such.
+
+def _deload(conn, day):
+    conn.execute("UPDATE workout SET is_deload = 1 WHERE date = ?", (day,))
+
+
+def _block1(conn):
+    bid = _insert_block(conn, "2026-11-23", 5, name="Hipertrofia")
+    fondos, pronas, isquios, hip = (_exercise(conn, n) for n in ("Fondos", "Dominadas pronas", "Isquios", "Hip thrust"))
+    conn.execute("INSERT INTO block_goal(block_id, exercise_id, position, weight_kg, reps) VALUES (?, ?, 0, 60, 11), (?, ?, 1, 25, 16)",
+                 (bid, fondos, bid, pronas))
+    _sets(conn, fondos, "2026-11-18", [(15, 30), (14, 30), (8, 30)]); _deload(conn, "2026-11-18")
+    _sets(conn, fondos, "2026-11-25", [(12, 40), (12, 40), (11, 40)])
+    _sets(conn, fondos, "2026-12-02", [(10, 50), (10, 50), (10, 50)])
+    _sets(conn, pronas, "2026-11-18", [(13, 20), (9, 20), (6, 20)]); _deload(conn, "2026-11-18")
+    _sets(conn, pronas, "2026-11-25", [(12, 25), (6, 25), (6, 25)])
+    _sets(conn, pronas, "2026-12-02", [(14, 25), (8, 25), (6, 25)])
+    for day, first in (("2026-11-08", 10), ("2026-11-29", 14), ("2026-12-06", 15)):
+        _sets(conn, isquios, day, [(first, 20), (11, 15), (15, 10)])
+    for day in ("2026-11-01", "2026-11-08", "2026-11-29", "2026-12-06", "2026-12-13"):
+        _sets(conn, hip, day, [(15, 110), (8, 100), (8, 100)])
+    return bid, {"Fondos": fondos, "Dominadas pronas": pronas, "Isquios": isquios, "Hip thrust": hip}
+
+
+def test_block_summary_real_block(conn):
+    bid, _ = _block1(conn)
+    b = next(b for b in logic.load_blocks(conn) if b["id"] == bid)
+    rows = {r["name"]: r for r in logic.block_summary(conn, b)}
+    assert [r["name"] for r in logic.block_summary(conn, b)][:2] == ["Fondos", "Dominadas pronas"]   # goals first
+    f = rows["Fondos"]
+    assert (f["sessions"], f["trend"], f["stalled"], f["first"]["date"], f["last"]["date"]) == (2, "up", False, "2026-11-25", "2026-12-02")
+    assert [s["weight_kg"] for s in f["last"]["sets"]] == [50, 50, 50]
+    assert rows["Dominadas pronas"]["trend"] == "up"
+    assert rows["Isquios"]["trend"] == "up" and not rows["Isquios"]["stalled"]      # 14 → 15 is progress
+    h = rows["Hip thrust"]
+    assert h["trend"] == "same" and h["stalled"]                                     # 3 sessions at the best of before
+    assert h["sessions"] == 3
+
+
+def test_stall_needs_three_sessions(conn):
+    bid = _insert_block(conn, "2026-11-23", 5)
+    ex = _exercise(conn, "Remo")
+    _sets(conn, ex, "2026-11-25", [(10, 30)])
+    _sets(conn, ex, "2026-12-02", [(10, 30)])
+    _sets(conn, ex, "2026-12-09", [(10, 30)])
+    b = next(b for b in logic.load_blocks(conn) if b["id"] == bid)
+    assert not logic.block_summary(conn, b)[0]["stalled"]        # 3 sessions, but nothing before them to beat
+    _sets(conn, ex, "2026-12-16", [(10, 30)])
+    assert logic.block_summary(conn, b)[0]["stalled"]            # the last 3 never beat the first
+
+
+def test_deload_sessions_dont_count_in_summary(conn):
+    bid = _insert_block(conn, "2026-11-23", 5)
+    ex = _exercise(conn, "Fondos")
+    _sets(conn, ex, "2026-12-02", [(10, 50)])
+    _sets(conn, ex, "2026-12-23", [(5, 50)]); _deload(conn, "2026-12-23")
+    b = next(b for b in logic.load_blocks(conn) if b["id"] == bid)
+    r = logic.block_summary(conn, b)[0]
+    assert (r["sessions"], r["last"]["date"]) == (1, "2026-12-02")
+
+
+def test_review_due_after_the_block_once(conn):
+    bid = _insert_block(conn, "2026-11-23", 5)
+    due = lambda d: logic.review_due(logic.get_settings(conn, d), d)
+    assert due(date(2026, 12, 27)) is None                        # last day: not over yet
+    assert due(date(2026, 12, 28))["id"] == bid
+    assert due(date(2027, 1, 30)) is None                         # more than 4 weeks ago: not offered
+    conn.execute("UPDATE block SET reviewed_at = '2026-12-28' WHERE id = ?", (bid,))
+    assert due(date(2026, 12, 28)) is None
+
+
+def test_compare_sessions_like_a_lifter():
+    s = lambda w, n: {"weight": w, "n": n}
+    assert logic.compare_sessions(s(65, 25), s(75, 15)) == 1      # belt squat: +10 kg, reps kept above half
+    assert logic.compare_sessions(s(110, 14), s(120, 9)) == 1     # RDL
+    assert logic.compare_sessions(s(60, 10), s(62.5, 1)) == -1    # a single at more weight isn't the same work
+    assert logic.compare_sessions(s(25, 12), s(25, 14)) == 1      # weighted pull-ups past 12 reps
+    assert logic.compare_sessions(s(110, 15), s(110, 15)) == 0
+    assert logic.compare_sessions(s(60, 8), s(55, 15)) == 1       # lighter, many more reps
+    assert logic.compare_sessions(s(60, 10), s(57.5, 10)) == -1
+    assert logic.compare_sessions(s(0, 9), s(0, 9)) == 0          # bodyweight: reps

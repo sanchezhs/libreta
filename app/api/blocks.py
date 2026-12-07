@@ -1,13 +1,14 @@
 """Training blocks: a run of weeks with a goal, whose last week can be a deload
 (see logic.py, "training blocks"). Templates fill a new block's fields."""
 import sqlite3
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from .. import logic
 from ..db import tx
-from ..deps import get_conn, today_of
+from ..deps import get_conn, now, today_of
 
 router = APIRouter()
 
@@ -122,4 +123,95 @@ def delete_block(bid: int, request: Request, conn=Depends(get_conn)):
         conn.execute("DELETE FROM block WHERE id = ?", (bid,))
         today = today_of(request)
         logic.refresh_deload_flags(conn, logic.week_start(today), logic.get_settings(conn, today))
+    return {"ok": True}
+
+
+def _block(conn, bid: int) -> dict:
+    b = next((b for b in logic.load_blocks(conn) if b["id"] == bid), None)
+    if not b:
+        raise HTTPException(404, "Bloque no encontrado")
+    return b
+
+
+@router.get("/api/blocks/{bid}")
+def block_detail(bid: int, request: Request, conn=Depends(get_conn)):
+    """One block with its goals and the summary of what was trained in it."""
+    b = _block(conn, bid)
+    today = today_of(request)
+    return {**b, "end_date": logic.block_end(b).isoformat(),
+            "deload_start": (logic.block_end(b) - timedelta(days=6)).isoformat() if b["deload_last"] else None,
+            "ended": logic.block_end(b) < today, "started": logic.parse_date(b["start_date"]) <= today,
+            "goals": logic.block_goals(conn, b), "summary": logic.block_summary(conn, b)}
+
+
+class ReviewIn(BaseModel):
+    review: str | None = Field(default=None, max_length=2000)   # null or "": skipped
+
+
+@router.put("/api/blocks/{bid}/review")
+def save_review(bid: int, body: ReviewIn, conn=Depends(get_conn)):
+    """Writing the review, or skipping it, stops Inicio from offering it."""
+    with tx(conn):
+        _block(conn, bid)
+        conn.execute("UPDATE block SET review = ?, reviewed_at = ? WHERE id = ?",
+                     ((body.review or "").strip() or None, now(), bid))
+    return {"ok": True}
+
+
+# ---------- templates ----------
+
+class TemplateIn(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    weeks: int = Field(ge=1, le=26)
+    deload_last: bool = True
+    reps_main: Range = Field(default=None, max_length=12)
+    reps_acc: Range = Field(default=None, max_length=12)
+    rir: Range = Field(default=None, max_length=12)
+    sets_factor: float = Field(default=0.5, gt=0, le=1)
+    load_factor: float = Field(default=1.0, gt=0, le=1)
+    deload_rir: str = Field(default="3-4", max_length=12)
+
+
+T_FIELDS = ("name", "weeks", "deload_last", "reps_main", "reps_acc", "rir", "sets_factor", "load_factor", "deload_rir")
+
+
+def _t_values(body: TemplateIn) -> list:
+    d = body.model_dump()
+    d["name"] = body.name.strip()
+    d["deload_last"] = int(body.deload_last)
+    for k in ("reps_main", "reps_acc", "rir"):
+        d[k] = (d[k] or "").strip() or None
+    return [d[k] for k in T_FIELDS]
+
+
+@router.post("/api/block-templates")
+def create_template(body: TemplateIn, conn=Depends(get_conn)):
+    with tx(conn):
+        try:
+            cur = conn.execute(
+                f"INSERT INTO block_template({', '.join(T_FIELDS)}, position) VALUES ({', '.join('?' * len(T_FIELDS))}, "
+                "(SELECT COALESCE(MAX(position), -1) + 1 FROM block_template))", _t_values(body))
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, f"Ya hay una plantilla «{body.name.strip()}»")
+    return {"id": cur.lastrowid}
+
+
+@router.put("/api/block-templates/{tid}")
+def update_template(tid: int, body: TemplateIn, conn=Depends(get_conn)):
+    """Blocks keep their own copy: changing a template changes only blocks made after."""
+    with tx(conn):
+        try:
+            cur = conn.execute(f"UPDATE block_template SET {', '.join(f'{k} = ?' for k in T_FIELDS)} WHERE id = ?",
+                               [*_t_values(body), tid])
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, f"Ya hay una plantilla «{body.name.strip()}»")
+        if not cur.rowcount:
+            raise HTTPException(404, "Plantilla no encontrada")
+    return {"ok": True}
+
+
+@router.delete("/api/block-templates/{tid}")
+def delete_template(tid: int, conn=Depends(get_conn)):
+    with tx(conn):
+        conn.execute("DELETE FROM block_template WHERE id = ?", (tid,))
     return {"ok": True}

@@ -6,6 +6,7 @@ import * as nav from "../core/nav.js";
 import { api } from "../data/api.js";
 import { todayISO } from "../core/format.js";
 import { openBlockEditor } from "../features/blocks/editor.js";
+import { templatesCard } from "../features/blocks/templates.js";
 import { fmtGoal, fmtRange, groupBlocks, nextStart, repsHint } from "../features/blocks/logic.js";
 
 export async function renderBlocks() {
@@ -17,14 +18,15 @@ export async function renderBlocks() {
   });
   const g = groupBlocks(blocks, today);
 
-  const row = (b, label) => h("button", { class: "block-row", onclick: () => edit(b) },
+  const row = (b, label) => h("a", { class: "block-row", href: `#/bloques/${b.id}` },
     h("div", { class: "row between" },
       h("strong", {}, b.name),
       label ? h("span", { class: "chip" }, label) : null),
     h("span", { class: "muted small num" },
       `${fmtRange(b.start_date, b.end_date)} · ${b.weeks} ${b.weeks === 1 ? "semana" : "semanas"}${b.deload_last ? " con descarga" : ""}`),
     repsHint(b) ? h("span", { class: "muted small" }, repsHint(b)) : null,
-    b.goals.length ? h("span", { class: "small" }, b.goals.map((x) => (x.achieved ? "✓ " : "") + fmtGoal(x)).join(" · ")) : null);
+    b.goals.length ? h("span", { class: "small" }, b.goals.map((x) => (x.achieved ? "✓ " : "") + fmtGoal(x)).join(" · ")) : null,
+    b.review ? h("span", { class: "small block-review" }, b.review) : null);
 
   const section = (title, items, label) => items.length
     ? h("section", { class: "card" }, h("h3", {}, title), h("div", { class: "stack" }, items.map((b) => row(b, label))))
@@ -41,5 +43,6 @@ export async function renderBlocks() {
     section("Próximos", g.upcoming),
     section("Anteriores", g.past),
     !blocks.length ? h("p", { class: "empty" }, "Aún no hay bloques.") : null,
+    templatesCard(templates, () => nav.refresh()),
   ];
 }

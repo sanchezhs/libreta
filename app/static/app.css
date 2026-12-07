@@ -586,3 +586,16 @@ a.btn.block { display: flex; width: 100%; text-decoration: none; color: var(--te
 .goal-row button.icon { flex: none; min-width: 40px; color: var(--muted); font-size: 1.2rem; }
 .block-deload summary { cursor: pointer; color: var(--accent); min-height: 40px; display: flex; align-items: center; }
 textarea { padding: 10px 12px; min-height: 64px; resize: vertical; }
+a.block-row { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); text-decoration: none; }
+.block-review { color: var(--text-2); white-space: pre-line; border-left: 3px solid var(--border); padding-left: 8px; }
+.block-review-due { gap: 10px; border-color: var(--accent); }
+.block-review-due .btn.primary { text-decoration: none; }
+.block-sum { display: grid; gap: 12px; }
+.block-sum-row { display: grid; gap: 2px; }
+.verdict { flex: none; font-size: .85rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); }
+.verdict.up { color: var(--good); }
+.verdict.down, .verdict.stalled { color: var(--bad); }
+.viz-band { fill: var(--accent-soft); opacity: .55; }
+.viz-band.alt { fill: var(--surface-2); opacity: .9; }
+.viz-band.deload { fill: var(--deload-soft); opacity: .9; }
+.viz-band-label { font-size: 10px; fill: var(--text-2); }

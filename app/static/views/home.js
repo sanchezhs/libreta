@@ -11,7 +11,7 @@ import { skillsHome } from "../features/skills/home-card.js";
 import { updateBanner } from "../features/update/update.js";
 import { requestPractice } from "../features/skills/practice.js";
 import { nativePose } from "../features/skills/analysis/engine.js";
-import { blockCard } from "../features/blocks/home-card.js";
+import { blockCards } from "../features/blocks/home-card.js";
 
 const LETTERS = ["L", "M", "X", "J", "V", "S", "D"];
 const STATUS_TEXT = {
@@ -98,7 +98,11 @@ function buildHome(data, plan, { quiet = false } = {}) {
   const due = dueCard(data);
   due.append(...[deloadNote(data), staleRows(data)].filter(Boolean));
   out.push(due);
-  out.push(blockCard(data.block));   // only with a training block (they're optional)
+  // only with training blocks (they're optional); "Ahora no" on a review skips it for good
+  out.push(...blockCards(data.block, { onSkipReview: async (id) => {
+    try { await api(`/api/blocks/${id}/review`, { method: "PUT", body: { review: "" } }); renderHomeAgain(); }
+    catch (e) { toast(e.message); }
+  } }));
   out.push(weekCard(data));
   out.push(progressCard(data, skillsHome(today, { practise: nativePose() ? (slug) => practise(data, slug) : null })));
   return out;

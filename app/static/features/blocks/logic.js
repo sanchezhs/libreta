@@ -132,3 +132,40 @@ export function groupBlocks(blocks, today) {
   out.past.sort((a, b) => b.start_date.localeCompare(a.start_date));
   return out;
 }
+
+/** A session's sets, short: "10/10/10 a 50 kg", "15×110 · 8×100 kg", "12/8 reps", "42/30 s". */
+export function fmtSessionSets(sets, kind) {
+  if (!sets?.length) return "—";
+  if (kind === "time") return `${sets.map((s) => s.seconds).join("/")} s`;
+  const weights = [...new Set(sets.map((s) => s.weight_kg || 0))];
+  if (weights.length === 1) return weights[0] ? `${sets.map((s) => s.reps).join("/")} a ${num(weights[0])} kg` : `${sets.map((s) => s.reps).join("/")} reps`;
+  return `${sets.map((s) => `${s.reps}×${num(s.weight_kg || 0)}`).join(" · ")} kg`;
+}
+
+/** The verdict of an exercise over a block: stalled wins over the trend. */
+export function verdict(row) {
+  if (row.stalled) return { cls: "stalled", text: "estancado" };
+  return { up: { cls: "up", text: "↑ mejora" }, same: { cls: "same", text: "= igual" }, down: { cls: "down", text: "↓ baja" } }[row.trend];
+}
+
+/** The template that usually comes next (by the templates' order), after `id`. */
+export function nextTemplate(templates, id) {
+  if (!templates.length) return null;
+  const i = templates.findIndex((t) => t.id === id);
+  return i < 0 ? templates[0] : templates[(i + 1) % templates.length];
+}
+
+/** Where a block stands on `today`: "Semana 3 de 5", "Empieza el 28 dic", "Terminado". */
+export function blockState(b, today) {
+  const end = b.end_date || endOf(b.start_date, b.weeks);
+  if (today > end) return "Terminado";
+  if (today < b.start_date) return `Empieza el ${fmtDayMonth(b.start_date)}`;
+  const week = Math.floor((toUTC(today) - toUTC(b.start_date)) / (7 * DAY)) + 1;
+  return `Semana ${week} de ${b.weeks}`;
+}
+
+/** Chart bands for the blocks overlapping [from, to]: { t0, t1, label, deload: [t0, t1] | null }, times in ms (UTC midnight → local by the caller). */
+export function blockBands(blocks, from, to) {
+  return (blocks || []).filter((b) => b.end_date >= from && b.start_date <= to)
+    .map((b) => ({ start: b.start_date, end: b.end_date, label: b.name, deload: b.deload_start }));
+}

@@ -148,6 +148,14 @@ dates contain it (no `block_id` column). Seeded templates (inserted once, by nam
    re-marks workouts from the current week on (`refresh_deload_flags`), past weeks
    stay as trained; postponing a block's deload moves every later block a week.
 2. **Phase 2 (target: before Dec 27):** summary, review screen, Progreso bands.
+   *Built 2026-12-07.* As built: `#/bloques/<id>` shows a block (state, goals, summary,
+   review; "Empezar siguiente bloque" with the next template); Inicio offers the review
+   of a block that ended in the last 4 weeks, once ("Ahora no" skips it); templates are
+   editable in Bloques. Sessions are compared by their top set (`compare_sessions`):
+   more weight counts if at least half the reps stayed, the same weight by reps, less
+   weight by uncapped Epley. The progress charts' e1RM caps reps at 12, which hid
+   pull-ups going 12 → 14 at +25 and overrated nothing else; the summary doesn't use it.
+   `tests/test_real_data.py` + `scripts/check-prod.sh` check a copy of the real DB.
 3. **Phase 3 (later):** rep ranges in the workout, weight suggestions.
 
 Each phase ships as: tests green (`uv run pytest`, `node --test tests/js`,

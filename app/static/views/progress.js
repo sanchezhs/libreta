@@ -5,6 +5,7 @@ import { api } from "../data/api.js";
 import { columnChart, dataTable, lineChart, toT } from "../ui/charts.js";
 import { drawSkill } from "../features/skills/skill-card.js";
 import { SKILLS, skillOf } from "../features/skills/skills.js";
+import { blockBands } from "../features/blocks/logic.js";
 
 const RANGES = [["1m", "1 mes", 31], ["3m", "3 meses", 92], ["6m", "6 meses", 183], ["1a", "1 año", 366], ["todo", "Todo", null]];
 const SERIES = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)"];
@@ -159,7 +160,10 @@ function drawExercise(card, data, state, from) {
   if (M.form === "line") {
     chart = lineChart([{ name: ex.name, color: "var(--accent)",
       points: sessions.map((s) => ({ t: toT(s.date), v: s[metric], hollow: s.is_deload, note: note(s) })) }],
-      { yFormat: M.unit === "s" ? fmtDur : (v) => fmtKg(v), valueFormat: fmtV, label: `${M.label} de ${ex.name}` });
+      { yFormat: M.unit === "s" ? fmtDur : (v) => fmtKg(v), valueFormat: fmtV, label: `${M.label} de ${ex.name}`,
+        // training blocks behind the line, their deload week apart (blocks are optional)
+        bands: blockBands(data.blocks, from, "9999-12-31").map((b) => ({
+          t0: toT(b.start), t1: toT(b.end) + 864e5, label: b.label, d0: b.deload ? toT(b.deload) : null })) });
   } else {
     chart = columnChart(sessions.map((s) => ({ t: toT(s.date), v: s[metric], cls: s.is_deload ? "deload" : "", note: note(s) })),
       { yFormat: M.unit === "s" ? fmtDur : (v) => (v >= 1000 ? `${Math.round(v / 100) / 10}k` : String(Math.round(v))), valueFormat: fmtV,

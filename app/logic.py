@@ -197,12 +197,107 @@ def block_goals(conn: sqlite3.Connection, block: dict) -> list[dict]:
     return goals
 
 
+def _session_values(conn: sqlite3.Connection, exercise_id: int, since: str, until: str) -> tuple[str, list[dict]]:
+    """One point per non-deload session, to compare sessions of one exercise: its top
+    set (heaviest weight, most reps at it), or the most reps if bodyweight, or the
+    longest hold if timed."""
+    timed = is_timed(conn, exercise_id)
+    col = "seconds" if timed else "reps"
+    rows = conn.execute(
+        f"SELECT w.date, s.{col} AS n, COALESCE(s.weight_kg, 0) AS w FROM set_entry s JOIN workout w ON w.id = s.workout_id "
+        f"WHERE s.exercise_id = ? AND s.{col} > 0 AND w.is_deload = 0 AND w.date BETWEEN ? AND ? "
+        "ORDER BY w.date, w.started_at", (exercise_id, since, until)).fetchall()
+    bodyweight = all(not r["w"] for r in rows)
+    by_day: dict[str, tuple] = {}
+    for r in rows:
+        top = (0.0, r["n"]) if timed or bodyweight else (r["w"], r["n"])
+        by_day[r["date"]] = max(by_day.get(r["date"], top), top)
+    metric = "seconds" if timed else "reps" if bodyweight else "weight"
+    return metric, [{"date": d, "weight": w, "n": n} for d, (w, n) in by_day.items()]
+
+
+def compare_sessions(a: dict, b: dict) -> int:
+    """+1 if session b beat a, -1 if it fell short, 0 if level, as a lifter judges it:
+    more weight on the top set is progress if at least half the reps stayed (25 × 65 kg
+    → 15 × 75 kg is), the same weight is decided by reps, less weight by the estimated
+    1RM (Epley, uncapped: 8 × 60 → 15 × 55 is progress)."""
+    if b["weight"] > a["weight"]:
+        return 1 if b["n"] >= a["n"] / 2 else -1
+    if b["weight"] == a["weight"]:
+        return (b["n"] > a["n"]) - (b["n"] < a["n"])
+    ea, eb = a["weight"] * (1 + a["n"] / 30), b["weight"] * (1 + b["n"] / 30)
+    return 0 if abs(eb - ea) < 0.01 * ea else 1 if eb > ea else -1
+
+
+STALL_SESSIONS = 3   # this many sessions in a row without beating the best before them
+
+
+def block_summary(conn: sqlite3.Connection, block: dict) -> list[dict]:
+    """Every exercise trained in the block (deload weeks left out): its first and last
+    session, the change between them (compare_sessions), and whether it stalled. Goal
+    exercises first.
+
+    Stalled: none of the block's last STALL_SESSIONS sessions beat the best session
+    before it (looking back 4 weeks before the block too). One session without
+    progress is normal; three in a row is worth changing something."""
+    start, end = block["start_date"], block_end(block).isoformat()
+    look_from = (parse_date(start) - timedelta(weeks=4)).isoformat()
+    goal_order = {r["exercise_id"]: r["position"] for r in conn.execute(
+        "SELECT exercise_id, position FROM block_goal WHERE block_id = ?", (block["id"],))}
+    ex_ids = [r["exercise_id"] for r in conn.execute(
+        "SELECT DISTINCT s.exercise_id FROM set_entry s JOIN workout w ON w.id = s.workout_id "
+        f"WHERE w.date BETWEEN ? AND ? AND w.is_deload = 0 AND {FILLED}", (start, end))]
+    names = {r["id"]: (r["name"], r["kind"]) for r in conn.execute("SELECT id, name, kind FROM exercise")}
+    out = []
+    for ex in ex_ids:
+        metric, pts = _session_values(conn, ex, look_from, end)
+        inside = [p for p in pts if p["date"] >= start]
+        if not inside:
+            continue
+        first, last = inside[0], inside[-1]
+        trend = {1: "up", 0: "same", -1: "down"}[compare_sessions(first, last)]
+        # running best: did each session beat the best one before it?
+        best, improved = pts[0], [True]
+        for p in pts[1:]:
+            better = compare_sessions(best, p) > 0
+            improved.append(better)
+            if better:
+                best = p
+        stalled = (len(pts) > STALL_SESSIONS and len(inside) >= STALL_SESSIONS
+                   and not any(improved[-STALL_SESSIONS:]))
+        sessions = [r["id"] for r in conn.execute(
+            "SELECT w.id FROM workout w WHERE w.is_deload = 0 AND w.date BETWEEN ? AND ? AND EXISTS "
+            f"(SELECT 1 FROM set_entry s WHERE s.workout_id = w.id AND s.exercise_id = ? AND {FILLED}) "
+            "ORDER BY w.date, w.started_at", (start, end, ex))]
+        name, kind = names.get(ex, ("?", "reps"))
+        top = lambda p: {"weight_kg": p["weight"] or None, "reps": p["n"]}
+        out.append({
+            "exercise_id": ex, "name": name, "kind": kind, "metric": metric, "goal": ex in goal_order,
+            "sessions": len(sessions), "trend": trend, "stalled": stalled,
+            "first": {"date": first["date"], "top": top(first), "sets": session_sets(conn, sessions[0], ex)},
+            "last": {"date": last["date"], "top": top(last), "sets": session_sets(conn, sessions[-1], ex)},
+        })
+    out.sort(key=lambda e: (not e["goal"], goal_order.get(e["exercise_id"], 0), -e["sessions"], e["name"].lower()))
+    return out
+
+
+def review_due(settings: dict, today: date) -> dict | None:
+    """The last block that has ended and wasn't reviewed (or skipped), if it ended in
+    the last 4 weeks: Inicio offers its review once, never insists."""
+    ended = [b for b in settings.get("blocks", []) if block_end(b) < today and not b.get("reviewed_at")
+             and block_end(b) >= today - timedelta(weeks=4)]
+    if not ended:
+        return None
+    b = ended[-1]
+    return {"id": b["id"], "name": b["name"], "start_date": b["start_date"], "end_date": block_end(b).isoformat()}
+
+
 def block_status(conn: sqlite3.Connection, today: date, settings: dict) -> dict:
     """For Inicio: the block of this week (week n of N, its deload, goals) and the next one."""
     ws = week_start(today)
     cur = block_at(settings, ws)
     nxt = next((b for b in settings.get("blocks", []) if parse_date(b["start_date"]) > ws), None)
-    out: dict = {"current": None, "next": None}
+    out: dict = {"current": None, "next": None, "review_due": review_due(settings, today)}
     if cur:
         start = parse_date(cur["start_date"])
         out["current"] = {
@@ -510,7 +605,10 @@ def progress_data(conn: sqlite3.Connection, settings: dict) -> dict:
         wk["sets"] += w["n"]
         wk["workouts"] += 1
         wk["deload"] = wk["deload"] or bool(w["is_deload"])
-    return {"exercises": exercises, "weeks": sorted(weeks.values(), key=lambda x: x["week_start"])}
+    blocks = [{"id": b["id"], "name": b["name"], "start_date": b["start_date"], "end_date": block_end(b).isoformat(),
+               "deload_start": (block_end(b) - timedelta(days=6)).isoformat() if b["deload_last"] else None}
+              for b in settings.get("blocks", [])]
+    return {"exercises": exercises, "weeks": sorted(weeks.values(), key=lambda x: x["week_start"]), "blocks": blocks}
 
 
 def progression(conn: sqlite3.Connection, today: date) -> list[dict]:
