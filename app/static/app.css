@@ -50,6 +50,46 @@
   --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
 }
 
+/* Palettes (Ajustes → Colores, data-palette on <html>; none = the colours above).
+   "steel": cold steel-blue surfaces, orange accent; "steel-blue": the same with a blue
+   accent and orange as the main series. Light first, then dark by system or by choice;
+   the steel-blue rules come after the shared ones at the same specificity, so they win. */
+:root[data-palette^="steel"] {
+  --bg: #e6eef5; --surface: #f7fafc; --surface-2: #d6e3ee; --border: #b8cad9;
+  --text: #0d1a26; --text-2: #2f4a62; --muted: #4f6a80;
+  --accent: #c25a00; --accent-ink: #ffffff; --accent-soft: #fde9d6;
+  --good: #0f8a64; --bad: #c62f25; --deload: #8a5a00; --deload-soft: #f8eccd;
+  --s1: #1673b8; --s2: #e06f0a; --s3: #139b74; --s4: #b8960f;
+}
+:root[data-palette="steel-blue"] {
+  --accent: #1673b8; --accent-ink: #ffffff; --accent-soft: #d8e9f7;
+  --s1: #e06f0a; --s2: #1673b8;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-palette^="steel"]:not([data-theme="light"]) {
+    --bg: #0e1216; --surface: #161c22; --surface-2: #1f272f; --border: #2b3640;
+    --text: #e6edf2; --text-2: #a9b6c0; --muted: #7f8d98;
+    --accent: #ff8a1d; --accent-ink: #1a0e02; --accent-soft: #3a2610;
+    --good: #4cd6a8; --bad: #ff5a4f; --deload: #f2c14e; --deload-soft: #33290f;
+    --s1: #3fb6ff; --s2: #ff8a1d; --s3: #4cd6a8; --s4: #e8d36a;
+  }
+  :root[data-palette="steel-blue"]:not([data-theme="light"]) {
+    --accent: #3fb6ff; --accent-ink: #04121d; --accent-soft: #10273a;
+    --s1: #ff8a1d; --s2: #3fb6ff;
+  }
+}
+:root[data-palette^="steel"][data-theme="dark"] {
+  --bg: #0e1216; --surface: #161c22; --surface-2: #1f272f; --border: #2b3640;
+  --text: #e6edf2; --text-2: #a9b6c0; --muted: #7f8d98;
+  --accent: #ff8a1d; --accent-ink: #1a0e02; --accent-soft: #3a2610;
+  --good: #4cd6a8; --bad: #ff5a4f; --deload: #f2c14e; --deload-soft: #33290f;
+  --s1: #3fb6ff; --s2: #ff8a1d; --s3: #4cd6a8; --s4: #e8d36a;
+}
+:root[data-palette="steel-blue"][data-theme="dark"] {
+  --accent: #3fb6ff; --accent-ink: #04121d; --accent-soft: #10273a;
+  --s1: #ff8a1d; --s2: #3fb6ff;
+}
+
 /* ---------- base ---------- */
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }

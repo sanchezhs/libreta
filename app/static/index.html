@@ -12,8 +12,11 @@
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <link rel="stylesheet" href="/static/app.css">
   <script>
-    // forced light/dark (Ajustes), applied before the first paint so it doesn't flash
-    try { const t = localStorage.getItem("libreta.theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}
+    // forced light/dark and the palette (Ajustes), applied before the first paint so they don't flash
+    try {
+      const t = localStorage.getItem("libreta.theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+      const p = localStorage.getItem("libreta.palette"); if (p === "steel" || p === "steel-blue") document.documentElement.dataset.palette = p;
+    } catch {}
   </script>
 </head>
 <body>

@@ -5,7 +5,7 @@
 import { h } from "../core/dom.js";
 import { toast } from "../ui/overlays.js";
 import { api } from "../data/api.js";
-import { getTheme, setTheme } from "../ui/theme.js";
+import { getPalette, getTheme, setPalette, setTheme } from "../ui/theme.js";
 import { DEFAULT_SERVER, appVersion, isNative, openExternal, serverUrl, setServerUrl } from "../platform/native.js";
 import { newerApp } from "../features/update/update.js";
 import { REST_CHOICES, restSettings, setRestSettings } from "../features/workout/rest/rest.js";
@@ -174,21 +174,29 @@ export async function renderSettings() {
     });
     return h("label", { class: "field" }, label, el, hint ? h("span", { class: "muted small" }, hint) : null);
   };
-  const themes = [["auto", "Automático"], ["light", "Claro"], ["dark", "Oscuro"]];
-  const themeSeg = h("div", { class: "seg", role: "group", "aria-label": "Tema" }, themes.map(([v, t]) => h("button", {
-    class: getTheme() === v ? "on" : "", "aria-pressed": String(getTheme() === v),
-    onclick: (e) => {
-      setTheme(v);
-      for (const b of themeSeg.children) { const on = b === e.currentTarget; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
-    },
-  }, t)));
+  // a row of buttons, one pressed: [value, label] pairs, the current value, what to call
+  const seg = (label, options, current, set) => {
+    const el = h("div", { class: "seg", role: "group", "aria-label": label }, options.map(([v, t]) => h("button", {
+      class: current === v ? "on" : "", "aria-pressed": String(current === v),
+      onclick: (e) => {
+        set(v);
+        for (const b of el.children) { const on = b === e.currentTarget; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
+      },
+    }, t)));
+    return el;
+  };
+  const themeSeg = seg("Tema", [["auto", "Automático"], ["light", "Claro"], ["dark", "Oscuro"]], getTheme(), setTheme);
+  const paletteSeg = seg("Colores", [["classic", "Clásico"], ["steel", "Acero naranja"], ["steel-blue", "Acero azul"]],
+    getPalette(), setPalette);
   return [
     // the title is in the top bar, next to the arrow back
     h("section", { class: "card" },
       h("div", {},
         h("h2", {}, "Tema"),
         h("p", { class: "muted small", style: "margin:4px 0 0" }, "Automático sigue el modo claro u oscuro del móvil. Se guarda en este dispositivo.")),
-      themeSeg),
+      themeSeg,
+      h("div", { class: "muted small", style: "margin-top:4px" }, "Colores"),
+      paletteSeg),
     // Deloads come with the blocks: a block ends in its deload week; with no block, none
     // is planned (a single workout can still be marked a deload with its switch).
     blocks && blocksCard(blocks),

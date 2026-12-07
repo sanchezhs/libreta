@@ -31,3 +31,26 @@ test("a forced theme is applied again when the app starts", { skip: !canRun }, a
   await app.waitFor(`return (window.__calls || []).some((c) => c.plugin === "SystemBars")`);
   assert.deepEqual(await styles(), ["DARK"]);
 });
+
+const pickPalette = (label) => app.eval(`[...document.querySelectorAll('[aria-label=Colores] button')].find((b) => b.textContent === ${JSON.stringify(label)}).click(); return true`);
+const accent = () => app.eval(`return getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()`);
+
+test("the palette changes the colours, in light and dark, and stays", { skip: !canRun }, async () => {
+  await app.open("#/ajustes");
+  await app.idle();
+  await pick("Claro");
+  await pickPalette("Acero naranja");
+  assert.equal(await app.eval(`return document.documentElement.dataset.palette`), "steel");
+  assert.equal(await accent(), "#c25a00");
+  await pickPalette("Acero azul");
+  assert.equal(await accent(), "#1673b8");
+  await pick("Oscuro");
+  assert.equal(await accent(), "#3fb6ff");             // the dark one wins over the light override
+  await app.open("#/ajustes");                         // a new load: index.html applies it before the app
+  assert.equal(await app.eval(`return document.documentElement.dataset.palette`), "steel-blue");
+  await app.idle();
+  await pickPalette("Clásico");
+  assert.equal(await app.eval(`return document.documentElement.dataset.palette ?? null`), null);
+  assert.equal(await accent(), "#7d9dff");             // the classic dark accent
+  await pick("Automático");
+});
