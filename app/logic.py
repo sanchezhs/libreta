@@ -229,6 +229,25 @@ def compare_sessions(a: dict, b: dict) -> int:
     return 0 if abs(eb - ea) < 0.01 * ea else 1 if eb > ea else -1
 
 
+def _num(x: float) -> str:
+    return (str(int(x)) if float(x).is_integer() else f"{x:g}").replace(".", ",")
+
+
+def top_set_change(a: dict, b: dict, metric: str) -> dict:
+    """Session a → b for Inicio: direction as compare_sessions judges it, and what
+    changed, in words: "+10 kg", "+2 reps", "+5 s", "−5 kg · +7 reps"."""
+    d = compare_sessions(a, b)
+    sign = lambda x: "+" if x > 0 else "−" if x < 0 else "±"
+    unit = "s" if metric == "seconds" else "reps"
+    reps = f"{sign(b['n'] - a['n'])}{_num(abs(b['n'] - a['n']))} {unit}"
+    if b["weight"] == a["weight"]:
+        text = reps
+    else:
+        kg = f"{sign(b['weight'] - a['weight'])}{_num(abs(b['weight'] - a['weight']))} kg"
+        text = kg if b["weight"] > a["weight"] or b["n"] == a["n"] else f"{kg} · {reps}"
+    return {"dir": d, "text": text}
+
+
 STALL_SESSIONS = 3   # this many sessions in a row without beating the best before them
 
 
@@ -630,5 +649,8 @@ def progression(conn: sqlite3.Connection, today: date) -> list[dict]:
                 ref = older[-1] if older else pts[0]
                 item["delta"] = round(pts[-1]["value"] - ref["value"], 1)
                 item["delta_since"] = ref["date"]
+                tops = {p["date"]: p for p in _session_values(conn, ex["id"], ref["date"], pts[-1]["date"])[1]}
+                if ref["date"] in tops and pts[-1]["date"] in tops:
+                    item["change"] = top_set_change(tops[ref["date"]], tops[pts[-1]["date"]], series["metric"])
             out.append(item)
     return out

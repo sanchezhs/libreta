@@ -285,7 +285,12 @@ function progressCard(data, skills) {
   const rows = data.progression.map((p) => {
     const last = p.last;
     let delta = h("span", { class: "delta flat" }, "—");
-    if (p.delta != null) {
+    if (p.change) {
+      // by the top set (heavier, or more reps at the same weight), as the block summary
+      const cls = p.change.dir > 0 ? "up" : p.change.dir < 0 ? "down" : "flat";
+      const arrow = p.change.dir > 0 ? "↑" : p.change.dir < 0 ? "↓" : "=";
+      delta = h("span", { class: `delta ${cls}`, title: `vs. ${p.delta_since}` }, `${arrow} ${p.change.text}`);
+    } else if (p.delta != null) {   // a home saved by an older version
       const cls = p.delta > 0 ? "up" : p.delta < 0 ? "down" : "flat";
       const arrow = p.delta > 0 ? "↑" : p.delta < 0 ? "↓" : "=";
       const amount = p.metric === "seconds" ? `${Math.abs(p.delta)} s`
@@ -303,7 +308,7 @@ function progressCard(data, skills) {
   return h("section", { class: "card" },
     h("div", {},
       h("h3", {}, "Progresión"),
-      h("p", { class: "muted small", style: "margin:2px 0 0" }, "Mejor serie de la última sesión y cambio en ~4 semanas del 1RM estimado (o reps, o tiempo), sin descargas.")),
+      h("p", { class: "muted small", style: "margin:2px 0 0" }, "Mejor serie de la última sesión y cambio de la serie principal en ~4 semanas (más peso, o más reps con el mismo), sin descargas.")),
     rows.length ? h("div", {}, rows) : h("p", { class: "empty" }, "Añade ejercicios a tu rutina."),
     skills);
 }

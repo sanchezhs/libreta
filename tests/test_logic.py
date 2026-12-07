@@ -295,3 +295,24 @@ def test_compare_sessions_like_a_lifter():
     assert logic.compare_sessions(s(60, 8), s(55, 15)) == 1       # lighter, many more reps
     assert logic.compare_sessions(s(60, 10), s(57.5, 10)) == -1
     assert logic.compare_sessions(s(0, 9), s(0, 9)) == 0          # bodyweight: reps
+
+
+def test_top_set_change_in_words():
+    s = lambda w, n: {"weight": w, "n": n}
+    assert logic.top_set_change(s(25, 12), s(25, 14), "e1rm") == {"dir": 1, "text": "+2 reps"}   # capped e1RM said 0
+    assert logic.top_set_change(s(65, 25), s(75, 15), "e1rm") == {"dir": 1, "text": "+10 kg"}
+    assert logic.top_set_change(s(60, 8), s(55, 15), "e1rm") == {"dir": 1, "text": "−5 kg · +7 reps"}
+    assert logic.top_set_change(s(47.5, 10), s(50, 10), "e1rm")["text"] == "+2,5 kg"
+    assert logic.top_set_change(s(0, 42), s(0, 35), "seconds") == {"dir": -1, "text": "−7 s"}
+    assert logic.top_set_change(s(110, 15), s(110, 15), "e1rm") == {"dir": 0, "text": "±0 reps"}
+
+
+def test_progression_card_sees_reps_past_12(conn):
+    day = _day(conn, "Torso", 2)
+    ex = _exercise(conn, "Dominadas pronas")
+    conn.execute("INSERT INTO routine_day_exercise(day_id, exercise_id, position) VALUES (?, ?, 0)", (day, ex))
+    _sets(conn, ex, "2026-11-04", [(12, 25), (6, 25)])
+    _sets(conn, ex, "2026-12-02", [(14, 25), (8, 25)])
+    p = next(x for x in logic.progression(conn, date(2026, 12, 7)) if x["name"] == "Dominadas pronas")
+    assert p["delta"] == 0                                    # the chart's capped estimate
+    assert p["change"] == {"dir": 1, "text": "+2 reps"}       # what Inicio shows
