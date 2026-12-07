@@ -22,6 +22,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 26   # as on the PC: "node --test <folder>" needs it
+      - name: MediaPipe (not in git; as the Docker build does)
+        id: mediapipe
+        uses: actions/cache@v4
+        with:
+          path: app/static/vendor/mediapipe
+          key: mediapipe-${{ hashFiles('scripts/fetch-mediapipe.sh') }}
+      - if: steps.mediapipe.outputs.cache-hit != 'true'
+        run: sh scripts/fetch-mediapipe.sh
       - name: Python dependencies
         run: uv sync --locked
       - name: API and training rules
