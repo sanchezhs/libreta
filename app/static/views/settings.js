@@ -195,6 +195,8 @@ export async function renderSettings() {
         h("h2", {}, "Descargas"),
         h("p", { class: "muted small", style: "margin:4px 0 0" },
           "Una semana de descarga reduce el volumen para recuperar. Lo habitual: menos series con el mismo peso, lejos del fallo. Puedes adelantarla o posponerla desde Inicio.")),
+      h("a", { class: "btn block", href: "#/bloques" }, "Bloques de entrenamiento ›"),
+      h("p", { class: "muted small", style: "margin:0" }, "Durante un bloque, la descarga es la que diga el bloque. Fuera de los bloques, esta:"),
       sel("Frecuencia", "deload_every_weeks",
         [[0, "Sin descargas programadas"], ...[4, 5, 6, 7, 8, 10, 12].map((n) => [n, `Cada ${n} semanas (1 de descarga)`])],
         s.deload_every_weeks),

@@ -137,8 +137,9 @@ def _exercise_context(conn, ex_id: int, wid: str | None, day: str, is_deload: bo
     if is_deload:
         base = logic.last_session(conn, ex_id, wid, before=day, non_deload=True)
         if base:
-            out["suggestion"] = {"sets": logic.deload_suggestion(base["sets"], settings),
-                                 "rir": settings["deload_rir"], "from_date": base["date"]}
+            dl = logic.deload_settings(logic.week_start(logic.parse_date(day)), settings)
+            out["suggestion"] = {"sets": logic.deload_suggestion(base["sets"], dl),
+                                 "rir": dl["deload_rir"], "from_date": base["date"]}
     return out
 
 
@@ -152,7 +153,12 @@ def plan(request: Request, conn=Depends(get_conn)):
     for d in days:
         for e in d["exercises"]:
             e.update(_exercise_context(conn, e["id"], None, today.isoformat(), is_deload, settings))
-    return {"date": today.isoformat(), "is_deload": is_deload, "days": days}
+    b = logic.block_at(settings, today)
+    block = {k: b[k] for k in ("id", "name", "reps_main", "reps_acc", "rir")} if b else None
+    if block:
+        block["goal_exercises"] = [r["exercise_id"] for r in conn.execute(
+            "SELECT exercise_id FROM block_goal WHERE block_id = ? ORDER BY position", (b["id"],))]
+    return {"date": today.isoformat(), "is_deload": is_deload, "days": days, "block": block}
 
 
 @router.patch("/api/workouts/{wid}")

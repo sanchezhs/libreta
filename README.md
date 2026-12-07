@@ -99,8 +99,8 @@ enforces them.
 app/
   main.py          the FastAPI app: puts the API together, serves the PWA and /sw.js
   deps.py          database connection, the client's date, shared types
-  api/             one module per area: home, routine, workouts (+ sync), holds, lab
-  logic.py         training rules: deload weeks, last session, progress
+  api/             one module per area: home, routine, workouts (+ sync), blocks, holds, lab
+  logic.py         training rules: blocks and deload weeks, last session, progress
   schema.sql, db.py
   static/          the app (vanilla JS modules, no build step)
     app.js         boot and router
@@ -108,7 +108,7 @@ app/
     platform/      the Android bridge (native.js), haptics, sound, native pose (pose.js)
     data/          server calls (api.js), save queue, drafts and plan (offline.js)
     ui/            overlays (toast, sheet, dialog), number pad, charts, theme
-    features/      sets, records, session, rest, reminder, stopwatch, skills (video, live camera)
+    features/      sets, records, session, rest, reminder, stopwatch, skills (video, live camera), blocks
     views/         one file per screen; views/workout/ holds the workout screen's parts
     app.css        tokens → base → frame → components → one section per screen
     vendor/        MediaPipe model and WASM runtime for the browser (scripts/fetch-mediapipe.sh), not in git

@@ -46,7 +46,7 @@ features/sets/
 
 Today's features: `sets` (copying, "3×10 60", steppers), `records` (↑/↓, new best),
 `session` (elapsed time, current exercise, "hecho"), `rest`, `stopwatch`, `reminder`,
-`skills` (holds from video files and from the live camera). Generic pieces they use: `ui/numpad.js`, `ui/overlays.js`,
+`skills` (holds from video files and from the live camera), `blocks` (training blocks: Inicio card, editor). Generic pieces they use: `ui/numpad.js`, `ui/overlays.js`,
 `platform/haptics.js`, `platform/sound.js`.
 
 - **Rules go in `logic.js`**, written as functions of plain data (a workout, an

@@ -481,3 +481,73 @@ def test_app_update_latest_and_download(client, tmp_path, monkeypatch):
     r = client.get("/download/libreta.apk")
     assert r.content == b"PK fake apk"
     assert r.headers["content-type"] == "application/vnd.android.package-archive"
+
+
+def block_body(**kw):
+    return {"name": "Hipertrofia", "start_date": "2026-11-23", "weeks": 5, "deload_last": True,
+            "reps_main": "8-12", "goal": "Fondos y dominadas", **kw}
+
+
+def test_templates_seeded_once(client, conn):
+    names = [t["name"] for t in client.get("/api/blocks").json()["templates"]]
+    assert names == ["Hipertrofia", "Fuerza", "Pico", "Resistencia", "Skill", "Mantenimiento"]
+    conn.execute("DELETE FROM block_template WHERE name = 'Pico'")
+    from app.db import SCHEMA
+    conn.executescript(SCHEMA)       # every start runs the schema: a deleted template stays deleted
+    assert len(client.get("/api/blocks").json()["templates"]) == 5
+
+
+def test_block_crud_and_home(client):
+    day = setup_day(client)
+    fondos = client.get("/api/routine").json()["days"][0]["exercises"][0]["id"]
+    r = client.post("/api/blocks?today=2026-12-07", json=block_body(goals=[{"exercise_id": fondos, "weight_kg": 60, "reps": 11}]))
+    bid = r.json()["id"]
+    home = client.get("/api/home?today=2026-12-09").json()
+    cur = home["block"]["current"]
+    assert (cur["id"], cur["week"], cur["deload_start"]) == (bid, 3, "2026-12-21")
+    assert cur["goals"][0]["name"] == "Fondos" and cur["goals"][0]["best"] is None
+    assert home["deload"]["planned"] and home["deload"]["weeks_until"] == 2
+
+    # overlapping, not on a Monday, unknown exercise
+    assert client.post("/api/blocks", json=block_body(start_date="2026-12-21")).status_code == 409
+    assert client.post("/api/blocks", json=block_body(start_date="2026-12-29")).status_code == 422
+    assert client.post("/api/blocks", json=block_body(start_date="2027-01-04",
+                                                      goals=[{"exercise_id": 999, "reps": 5}])).status_code == 422
+    assert client.post("/api/blocks", json=block_body(start_date="2026-12-28", name="Fuerza", weeks=6)).status_code == 200
+
+    # the plan carries the block (offline workouts) and the deload week
+    client.put(f"/api/blocks/{bid}?today=2026-12-07", json=block_body(weeks=3, goals=[{"exercise_id": fondos, "weight_kg": 60, "reps": 11}]))
+    p = client.get("/api/plan?today=2026-12-08").json()
+    assert p["is_deload"] and p["block"]["goal_exercises"] == [fondos] and p["block"]["reps_main"] == "8-12"
+
+    names = [b["name"] for b in client.get("/api/blocks").json()["blocks"]]
+    assert names == ["Fuerza", "Hipertrofia"]
+    client.delete(f"/api/blocks/{bid}?today=2026-12-07")
+    assert client.get("/api/home?today=2026-12-09").json()["block"]["current"] is None
+    assert "blocks" not in client.get("/api/settings").json()
+
+
+def test_block_change_updates_this_weeks_workouts_only(client):
+    day = setup_day(client)
+    fondos = client.get("/api/routine").json()["days"][0]["exercises"][0]["id"]
+    client.put("/api/settings", json={"deload_every_weeks": 0})
+    past = client.post("/api/workouts", json={"date": "2026-11-25", "routine_day_id": day}).json()["id"]
+    client.post("/api/sync", json={"ops": [put("p", past, fondos, 1, 8, 60)]})   # an empty one would be discarded
+    now_w = client.post("/api/workouts", json={"date": "2026-12-08", "routine_day_id": day}).json()["id"]
+    client.post("/api/blocks?today=2026-12-08", json=block_body(weeks=3))           # its deload: this week
+    assert client.get(f"/api/workouts/{now_w}").json()["is_deload"]
+    client.post("/api/blocks?today=2026-12-08", json=block_body(start_date="2026-11-02", weeks=4, name="Viejo"))
+    assert not client.get(f"/api/workouts/{past}").json()["is_deload"]               # past weeks stay as trained
+
+
+def test_block_deload_uses_its_factors(client):
+    day = setup_day(client)
+    fondos = client.get("/api/routine").json()["days"][0]["exercises"][0]["id"]
+    client.put("/api/settings", json={"deload_every_weeks": 0})   # only the block plans deloads
+    client.post("/api/sync", json={"ops": [
+        {"op": "start", "id": "w1", "ts": 1, "data": {"date": "2026-12-02", "routine_day_id": day}},
+        put("a", "w1", fondos, 2, 10, 50, 0), put("b", "w1", fondos, 2, 10, 50, 1)]})
+    client.post("/api/blocks?today=2026-12-07", json=block_body(weeks=3, sets_factor=1.0, load_factor=0.8, deload_rir="2-3"))
+    ex = client.get("/api/plan?today=2026-12-08").json()["days"][0]["exercises"][0]
+    assert ex["suggestion"]["rir"] == "2-3"
+    assert ex["suggestion"]["sets"] == [{"reps": 10, "seconds": None, "weight_kg": 40.0}] * 2

@@ -160,7 +160,7 @@ input, select, textarea {
   min-height: var(--tap); padding: 0 12px; width: 100%;
 }
 input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-label.field { display: grid; gap: 4px; font-size: .875rem; color: var(--text-2); }
+label.field, div.field { display: grid; gap: 4px; font-size: .875rem; color: var(--text-2); }
 .row > input { flex: 1 1 140px; width: auto; }
 .check { display: flex; align-items: center; gap: 8px; font-size: .9rem; color: var(--text-2); }
 .check input { width: 20px; min-height: 20px; height: 20px; margin: 0; }
@@ -556,3 +556,33 @@ html.live-on body > *:not(.live) { visibility: hidden !important; }
 .week-pending { display: grid; gap: 2px; border-top: 1px solid var(--border); padding-top: 8px; }
 .update-box:empty { display: none; }
 .update-card { border-color: var(--accent); }
+
+/* ---------- training blocks (features/blocks, views/blocks.js) ---------- */
+.block-card { gap: 10px; }
+.block-name { font-size: 1.15rem; margin-top: 2px; }
+.block-weeks { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
+.block-weeks i { height: 8px; border-radius: 4px; background: var(--surface-2); }
+.block-weeks i.done { background: var(--accent); }
+.block-weeks i.now { background: color-mix(in srgb, var(--accent) 45%, var(--surface-2)); }
+.block-weeks i.deload { background: var(--deload-soft); box-shadow: inset 0 0 0 1.5px var(--deload); }
+.block-weeks i.deload.now, .block-weeks i.deload.done { background: var(--deload); }
+.block-goal { margin: 0; color: var(--text-2); }
+.block-goals { display: grid; gap: 6px; }
+.block-goal-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.block-ok { color: var(--good); font-weight: 600; }
+.block-more { color: var(--accent); text-decoration: none; font-weight: 500; justify-self: start; padding: 6px 0; }
+.block-next { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+  color: var(--text); text-decoration: none; padding: 12px 14px; }
+.block-row { display: grid; gap: 4px; justify-content: stretch; justify-items: stretch; align-items: start;
+  text-align: left; height: auto; min-height: var(--tap); padding: 12px; font-weight: normal; width: 100%; }
+.block-row .chip { flex: none; }
+a.btn.block { display: flex; width: 100%; text-decoration: none; color: var(--text); }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.goal-row select { flex: 1 1 auto; min-width: 0; }
+.goal-head { display: flex; gap: 8px; padding-right: 48px; font-size: .8rem; }
+.goal-head span:first-child { flex: 1 1 auto; }
+.goal-head span:not(:first-child) { flex: 0 0 72px; text-align: center; }
+.goal-row input.goal-num { flex: 0 0 72px; width: 72px; padding: 0 8px; text-align: center; }
+.goal-row button.icon { flex: none; min-width: 40px; color: var(--muted); font-size: 1.2rem; }
+.block-deload summary { cursor: pointer; color: var(--accent); min-height: 40px; display: flex; align-items: center; }
+textarea { padding: 10px 12px; min-height: 64px; resize: vertical; }

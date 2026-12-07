@@ -11,6 +11,7 @@ import { skillsHome } from "../features/skills/home-card.js";
 import { updateBanner } from "../features/update/update.js";
 import { requestPractice } from "../features/skills/practice.js";
 import { nativePose } from "../features/skills/analysis/engine.js";
+import { blockCard } from "../features/blocks/home-card.js";
 
 const LETTERS = ["L", "M", "X", "J", "V", "S", "D"];
 const STATUS_TEXT = {
@@ -97,6 +98,7 @@ function buildHome(data, plan, { quiet = false } = {}) {
   const due = dueCard(data);
   due.append(...[deloadNote(data), staleRows(data)].filter(Boolean));
   out.push(due);
+  out.push(blockCard(data.block));   // only with a training block (they're optional)
   out.push(weekCard(data));
   out.push(progressCard(data, skillsHome(today, { practise: nativePose() ? (slug) => practise(data, slug) : null })));
   return out;
@@ -200,9 +202,13 @@ async function pickDay() {
   ]);
 }
 
+// Deloads are planned by a training block or by the cycle in Ajustes (a home saved
+// by an older version has no "planned").
+const deloadsPlanned = (dl) => dl.planned ?? dl.every >= 2;
+
 function deloadNote(data) {
   const dl = data.deload;
-  if (dl.every < 2) return null;
+  if (!deloadsPlanned(dl)) return null;
   const toggle = async (on) => {
     await api(`/api/deload/${data.week_start}`, { method: "PUT", body: { on }, today: true });
     renderHomeAgain();
@@ -220,7 +226,7 @@ function deloadNote(data) {
 
 function nextDeloadRow(data) {
   const dl = data.deload;
-  if (dl.every < 2 || dl.this_week || dl.weeks_until == null) return null;
+  if (!deloadsPlanned(dl) || dl.this_week || dl.weeks_until == null) return null;
   const ws = new Date(toT(data.week_start));
   ws.setDate(ws.getDate() + dl.weeks_until * 7);  // calendar days: safe across DST
   const when = dl.weeks_until === 1 ? "la semana que viene"

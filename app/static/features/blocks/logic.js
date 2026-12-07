@@ -1,0 +1,134 @@
+// Training blocks: pure rules (dates, texts, the editor's form). No DOM, no network.
+// A block starts on a Monday and lasts `weeks` weeks; with deload_last its last week
+// is a deload. The server decides deloads (app/logic.py); this only shows and edits.
+
+const DAY = 86400000;
+const toUTC = (iso) => { const [y, m, d] = iso.split("-").map(Number); return Date.UTC(y, m - 1, d); };
+const fromUTC = (t) => new Date(t).toISOString().slice(0, 10);   // UTC on both sides: no timezone shift
+
+export const addDays = (iso, n) => fromUTC(toUTC(iso) + n * DAY);
+export const isMonday = (iso) => new Date(toUTC(iso)).getUTCDay() === 1;
+export const mondayOf = (iso) => addDays(iso, -((new Date(toUTC(iso)).getUTCDay() + 6) % 7));
+export const endOf = (start, weeks) => addDays(start, weeks * 7 - 1);
+export const deloadStart = (start, weeks) => addDays(start, (weeks - 1) * 7);
+
+const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const dm = (iso) => { const [, m, d] = iso.split("-").map(Number); return { d, m: MONTHS[m - 1] }; };
+/** "21–27 dic", "28 dic – 3 ene" */
+export function fmtRange(a, b) {
+  const x = dm(a), y = dm(b);
+  return x.m === y.m ? `${x.d}–${y.d} ${y.m}` : `${x.d} ${x.m} – ${y.d} ${y.m}`;
+}
+export const fmtDayMonth = (iso) => { const x = dm(iso); return `${x.d} ${x.m}`; };
+
+const num = (x) => (Number.isInteger(x) ? String(x) : String(x).replace(".", ","));
+/** "Fondos +60 kg × 11", "Dominadas × 15", "Pino 30 s". Weight as logged (added weight for dips). */
+export function fmtGoal(g) {
+  if (g.kind === "time") return `${g.name} ${g.reps} s${g.weight_kg ? ` con ${num(g.weight_kg)} kg` : ""}`;
+  return `${g.name} ${g.weight_kg ? `${num(g.weight_kg)} kg ` : ""}× ${g.reps}`;
+}
+/** The best set towards a goal: "50 kg × 10", "× 14", "42 s". */
+export function fmtBest(best, kind) {
+  if (!best) return "sin series aún";
+  if (kind === "time") return `${best.reps} s`;
+  return `${best.weight_kg ? `${num(best.weight_kg)} kg ` : ""}× ${best.reps}`;
+}
+
+/** For Inicio: "Semana 3 de 5", or "Semana de descarga" in the deload. */
+export function weekLabel(cur) {
+  if (cur.deload_start && cur.week === cur.weeks) return `Semana ${cur.week} de ${cur.weeks} · descarga`;
+  return `Semana ${cur.week} de ${cur.weeks}`;
+}
+/** One flag per week of the block: done, now, todo; the deload week marked. */
+export function weekSegments(cur) {
+  return Array.from({ length: cur.weeks }, (_, i) => ({
+    state: i + 1 < cur.week ? "done" : i + 1 === cur.week ? "now" : "todo",
+    deload: !!cur.deload_start && i === cur.weeks - 1,
+  }));
+}
+/** "Fuerza · 4-6 reps · RIR 1-2" style hints, only the parts the block has. */
+export function repsHint(b) {
+  return [b.reps_main && `${b.reps_main} reps`, b.reps_acc && `accesorios ${b.reps_acc}`, b.rir && `RIR ${b.rir}`]
+    .filter(Boolean).join(" · ");
+}
+
+/** Where a new block starts by default: right after the last block, if it ends this
+ *  week or later; else this week's Monday. */
+export function nextStart(blocks, today) {
+  const thisMonday = mondayOf(today);
+  const last = [...blocks].sort((a, b) => a.start_date.localeCompare(b.start_date)).at(-1);
+  if (!last) return thisMonday;
+  const after = addDays(endOf(last.start_date, last.weeks), 1);
+  return after > thisMonday ? after : thisMonday;
+}
+
+/** Mondays to choose from: `back` weeks before this one to `ahead` after, plus `keep`. */
+export function mondays(today, { back = 8, ahead = 26, keep = null } = {}) {
+  const m = mondayOf(today);
+  const out = Array.from({ length: back + ahead + 1 }, (_, i) => addDays(m, (i - back) * 7));
+  if (keep && !out.includes(keep)) out.push(keep);
+  return out.sort();
+}
+
+const FORM_FIELDS = ["template_id", "name", "goal", "start_date", "weeks", "deload_last", "reps_main", "reps_acc",
+  "rir", "sets_factor", "load_factor", "deload_rir"];
+
+/** The editor's starting values: an existing block, or a new one from a template. */
+export function formFrom(block, { template = null, start }) {
+  if (block) {
+    const f = Object.fromEntries(FORM_FIELDS.map((k) => [k, block[k] ?? null]));
+    return { ...f, goal: f.goal || "", goals: (block.goals || []).map((g) => ({ exercise_id: g.exercise_id, weight_kg: g.weight_kg, reps: g.reps })) };
+  }
+  return applyTemplate({ name: "", goal: "", start_date: start, goals: [] }, template);
+}
+
+/** Choosing a template fills its fields; a name still equal to the old template's follows it. */
+export function applyTemplate(form, t, previous = null) {
+  if (!t) return { template_id: null, weeks: 4, deload_last: true, reps_main: null, reps_acc: null, rir: null,
+    sets_factor: 0.5, load_factor: 1, deload_rir: "3-4", ...form };
+  const name = !form.name || (previous && form.name === previous.name) ? t.name : form.name;
+  return { ...form, template_id: t.id, name, weeks: t.weeks, deload_last: !!t.deload_last, reps_main: t.reps_main,
+    reps_acc: t.reps_acc, rir: t.rir, sets_factor: t.sets_factor, load_factor: t.load_factor, deload_rir: t.deload_rir };
+}
+
+const parseNum = (v) => { const x = Number(String(v ?? "").replace(",", ".").trim()); return Number.isFinite(x) ? x : NaN; };
+
+/** Checks the form; returns { body } for the API or { error } in Spanish. */
+export function toBody(form) {
+  const name = (form.name || "").trim();
+  if (!name) return { error: "Ponle nombre al bloque" };
+  if (!form.start_date || !isMonday(form.start_date)) return { error: "Un bloque empieza en lunes" };
+  const weeks = Number(form.weeks);
+  if (!(weeks >= 1 && weeks <= 26)) return { error: "Entre 1 y 26 semanas" };
+  const goals = [];
+  for (const g of form.goals || []) {
+    if (!g.exercise_id) continue;
+    const reps = parseNum(g.reps);
+    if (!(reps >= 1) || !Number.isInteger(reps)) return { error: "Cada objetivo necesita repeticiones (o segundos)" };
+    const w = g.weight_kg === "" || g.weight_kg == null ? null : parseNum(g.weight_kg);
+    if (Number.isNaN(w) || w < 0) return { error: "Peso no válido en un objetivo" };
+    if (goals.some((x) => x.exercise_id === g.exercise_id)) return { error: "Un ejercicio aparece dos veces en los objetivos" };
+    goals.push({ exercise_id: Number(g.exercise_id), weight_kg: w || null, reps });
+  }
+  const text = (v) => (v == null ? null : String(v).trim() || null);
+  return { body: {
+    template_id: form.template_id ?? null, name, goal: text(form.goal), start_date: form.start_date, weeks,
+    deload_last: !!form.deload_last, reps_main: text(form.reps_main), reps_acc: text(form.reps_acc), rir: text(form.rir),
+    sets_factor: Number(form.sets_factor) || 0.5, load_factor: Number(form.load_factor) || 1,
+    deload_rir: text(form.deload_rir) || "3-4", goals,
+  } };
+}
+
+/** Blocks grouped for the list: the current one, those to come, past ones. */
+export function groupBlocks(blocks, today) {
+  const out = { current: null, upcoming: [], past: [] };
+  for (const b of blocks) {
+    const end = b.end_date || endOf(b.start_date, b.weeks);
+    if (b.start_date <= today && today <= end) out.current = b;
+    else if (b.start_date > today) out.upcoming.push(b);
+    else out.past.push(b);
+  }
+  out.upcoming.sort((a, b) => a.start_date.localeCompare(b.start_date));
+  out.past.sort((a, b) => b.start_date.localeCompare(a.start_date));
+  return out;
+}

@@ -18,7 +18,7 @@ const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ stack, s
 
 const LABELS = [
   [/^#\/w\//, "Entreno"], [/^#\/aguante\//, "Aguante"], [/^#\/progreso/, "Progreso"], [/^#\/historial/, "Historial"],
-  [/^#\/ejercicio\//, "Ejercicio"], [/^#\/rutina/, "Rutina"], [/^#\/ajustes/, "Ajustes"], [/^#?\/?$/, "Inicio"],
+  [/^#\/ejercicio\//, "Ejercicio"], [/^#\/rutina/, "Rutina"], [/^#\/ajustes/, "Ajustes"], [/^#\/bloques/, "Bloques"], [/^#?\/?$/, "Inicio"],
 ];
 export const labelOf = (hash) => (LABELS.find(([re]) => re.test(hash || "#/")) || [null, "Atrás"])[1];
 

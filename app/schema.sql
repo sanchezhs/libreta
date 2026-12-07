@@ -109,6 +109,65 @@ CREATE TABLE IF NOT EXISTS skill_attempts (
     PRIMARY KEY (skill, video)
 );
 
+-- Training blocks: a run of weeks (e.g. 4 + a deload) with a goal. With blocks, the
+-- block decides which week is a deload; weeks outside every block fall back to the
+-- settings' cycle (deload_every_weeks). A workout belongs to the block whose dates
+-- contain it. Templates fill a new block's fields; a block keeps its own copy, so
+-- editing a template never rewrites past blocks.
+CREATE TABLE IF NOT EXISTS block_template (
+    id          INTEGER PRIMARY KEY,
+    name        TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    weeks       INTEGER NOT NULL CHECK (weeks BETWEEN 1 AND 26),   -- deload included
+    deload_last INTEGER NOT NULL DEFAULT 1,
+    reps_main   TEXT,                -- the goal exercises, e.g. "4-6"
+    reps_acc    TEXT,                -- everything else
+    rir         TEXT,
+    sets_factor REAL NOT NULL DEFAULT 0.5,   -- deload week: fraction of the sets kept
+    load_factor REAL NOT NULL DEFAULT 1.0,   -- and weight multiplier
+    deload_rir  TEXT NOT NULL DEFAULT '3-4',
+    position    INTEGER NOT NULL DEFAULT 0
+);
+-- The usual blocks, added once (a deleted template doesn't come back).
+INSERT INTO block_template (name, weeks, deload_last, reps_main, reps_acc, rir, position)
+SELECT * FROM (VALUES
+    ('Hipertrofia',   5, 1, '8-12', '10-15', '0-2', 0),
+    ('Fuerza',        5, 1, '4-6',  '10-15', '1-2', 1),
+    ('Pico',          2, 0, '1-3',  '8-12',  '0-1', 2),
+    ('Resistencia',   4, 1, '12-20', '15-20', '1-3', 3),
+    ('Skill',         5, 1, NULL,   '10-15', '3+',  4),
+    ('Mantenimiento', 2, 0, NULL,   NULL,    '3-4', 5))
+WHERE NOT EXISTS (SELECT 1 FROM block_template);
+
+CREATE TABLE IF NOT EXISTS block (
+    id          INTEGER PRIMARY KEY,
+    template_id INTEGER REFERENCES block_template(id) ON DELETE SET NULL,
+    name        TEXT NOT NULL,
+    goal        TEXT,
+    start_date  TEXT NOT NULL,       -- a Monday, YYYY-MM-DD
+    weeks       INTEGER NOT NULL CHECK (weeks BETWEEN 1 AND 26),
+    deload_last INTEGER NOT NULL DEFAULT 1,
+    reps_main   TEXT,
+    reps_acc    TEXT,
+    rir         TEXT,
+    sets_factor REAL NOT NULL DEFAULT 0.5,
+    load_factor REAL NOT NULL DEFAULT 1.0,
+    deload_rir  TEXT NOT NULL DEFAULT '3-4',
+    review      TEXT,
+    reviewed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS block_start ON block(start_date);
+
+-- What a block aims for, per exercise: weight × reps (seconds for timed exercises).
+-- These exercises are the block's main lifts.
+CREATE TABLE IF NOT EXISTS block_goal (
+    block_id    INTEGER NOT NULL REFERENCES block(id) ON DELETE CASCADE,
+    exercise_id INTEGER NOT NULL REFERENCES exercise(id),
+    position    INTEGER NOT NULL DEFAULT 0,
+    weight_kg   REAL,                -- null: bodyweight
+    reps        INTEGER NOT NULL,
+    PRIMARY KEY (block_id, exercise_id)
+);
+
 -- A set logged from a video has the id "v:<workout prefix>:<hold id>". When the last
 -- such set of a hold goes (the set deleted, or its whole workout), the hold goes too
 -- (and its pose, by cascade): it must not stay in the charts without its session.

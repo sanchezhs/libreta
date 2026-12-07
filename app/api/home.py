@@ -38,7 +38,10 @@ def home(request: Request, conn=Depends(get_conn)):
             "this_week": logic.is_deload_week(logic.week_start(today), settings),
             "weeks_until": logic.weeks_until_deload(today, settings),
             "every": settings["deload_every_weeks"],
+            # deloads are planned (by blocks or the cycle): Inicio shows the next one
+            "planned": settings["deload_every_weeks"] >= 2 or bool(settings["blocks"]),
         },
+        "block": logic.block_status(conn, today, settings),
         "progression": logic.progression(conn, today),
         "has_routine": bool(logic.routine_days(conn)),
     }
@@ -75,7 +78,9 @@ def set_deload(week: str, body: DeloadIn, request: Request, conn=Depends(get_con
 
 @router.get("/api/settings")
 def read_settings(request: Request, conn=Depends(get_conn)):
-    return logic.get_settings(conn, today_of(request))
+    settings = logic.get_settings(conn, today_of(request))
+    del settings["blocks"]   # /api/blocks has them
+    return settings
 
 
 @router.put("/api/settings")
