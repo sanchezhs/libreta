@@ -4,6 +4,7 @@ import { flush, initQueue } from "./data/queue.js";
 import { initSaveStatus } from "./views/save-status.js";
 import * as nav from "./core/nav.js";
 import { applyTheme } from "./ui/theme.js";
+import { initPress } from "./ui/press.js";
 import { initNative, isNative } from "./platform/native.js";
 import { initRest, showRestIdle } from "./features/workout/rest/rest.js";
 import { initClips } from "./features/skills/clips.js";
@@ -167,6 +168,7 @@ initSaveStatus();
 initQueue();
 route();
 initClips();   // clips an earlier session couldn't upload
+initPress();   // a ripple where a button is pressed
 
 nav.initSwipeBack(() => !!current?.parent || nav.canGoBack(), () => nav.back(current?.parent || "#/"));
 

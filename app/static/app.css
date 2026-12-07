@@ -53,7 +53,7 @@
 /* ---------- base ---------- */
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
 body {
   margin: 0;
   background: var(--bg);
@@ -111,7 +111,6 @@ main > *, .card > *, .stack > * { min-width: 0; }
 .tabs a.active { color: var(--text); font-weight: 700; }
 .tabs a.active .tab-icon { background: var(--accent-soft); color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .tab-icon { transition: none; } }
-.tabs a { -webkit-tap-highlight-color: transparent; }
 
 /* ---------- layout ---------- */
 .card {
@@ -145,6 +144,16 @@ button.danger { color: var(--bad); }
 button.block { width: 100%; }
 button:disabled { opacity: .5; }
 button.icon { min-width: var(--tap); padding: 0; }
+
+/* press feedback (ui/press.js): a ripple in the text's colour, as on Android */
+.ripple-host { overflow: hidden; }
+.ripple-pos { position: relative; }
+.ripple { position: absolute; border-radius: 50%; background: currentColor; pointer-events: none;
+  opacity: .16; transform: scale(0); animation: ripple-in .4s cubic-bezier(.2, 0, 0, 1) forwards;
+  transition: opacity .3s ease-out; }
+.ripple.out { opacity: 0; }
+@keyframes ripple-in { to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .ripple { animation: none; transform: none; } }
 button.danger-solid { background: var(--bad); border-color: var(--bad); color: #fff; font-weight: 600; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) button.danger-solid { color: #2a0b09; } }
 :root[data-theme="dark"] button.danger-solid { color: #2a0b09; }
@@ -451,7 +460,6 @@ body.has-rest .toast { bottom: calc(144px + env(safe-area-inset-bottom)); }
   padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
   background: var(--surface); border-top: 1px solid var(--border); border-radius: 18px 18px 0 0;
   box-shadow: 0 -6px 24px rgb(0 0 0 / .12); touch-action: manipulation; user-select: none; }
-.pad button { -webkit-tap-highlight-color: transparent; }
 .pad-head { display: grid; grid-template-columns: 64px 1fr 64px; gap: 8px; align-items: center; }
 .pad-step { min-height: 56px; font-size: 1.6rem; font-weight: 600; }
 .pad-show { text-align: center; display: grid; }
