@@ -165,9 +165,19 @@ export function openVideoAnalysis(w, ex, { prepared = null } = {}) {
   const clipOption = (videos) => {
     clipBox = null;
     if (!nativePose() || !videos.some((v) => v.file?.uri && !v.error)) return null;
-    clipBox = h("input", { type: "checkbox", checked: clipSettings().on, onchange: () => setClipSettings({ on: clipBox.checked }) });
-    return h("label", { class: "row small", style: "gap:8px;align-items:flex-start" }, clipBox,
-      h("span", {}, `Recortar en la galería cada aguante y cada fallo (Movies/Libreta/${SKILLS[ex.skill].name}). El vídeo original no se toca.`));
+    const sw = clipBox = h("button", { type: "button", class: "switch", role: "switch",
+      onclick: () => { setClipSettings({ on: !sw.checked }); paint(); } },
+    h("span", { class: "switch-label" }, "Recortar en la galería"),
+    h("span", { class: "switch-track", "aria-hidden": "true" }, h("span", { class: "switch-thumb" })));
+    const paint = () => {
+      sw.checked = clipSettings().on;
+      sw.classList.toggle("on", sw.checked);
+      sw.setAttribute("aria-checked", String(sw.checked));
+    };
+    paint();
+    return h("div", { class: "vid-clips" }, sw,
+      h("p", { class: "muted small", style: "margin:0" },
+        `Cada aguante y cada fallo como un vídeo corto, en el álbum de ${SKILLS[ex.skill].name}. El original no se toca.`));
   };
   /** Cut the clips after saving, with a progress bar; resolves with the summary text or null. */
   const cutClips = async (videos) => {

@@ -277,8 +277,9 @@ test("with the option on, each hold and failed try is cut into the gallery", { s
   await app.waitFor(`return /1 aguante/.test(document.getElementById("sheet").textContent)`);
   assert.ok(await app.exists("Recortar en la galería"));
   // off by default; ticking it is remembered
-  await app.eval(`const b = [...document.querySelectorAll("#sheet input[type=checkbox]")].at(-1);
-    if (b.checked) throw new Error("on by default"); b.click(); return true`);
+  assert.equal(await app.eval(`return document.querySelector("#sheet .vid-clips [role=switch]").getAttribute("aria-checked")`), "false");
+  await app.tap("Recortar en la galería");
+  assert.equal(await app.eval(`return document.querySelector("#sheet .vid-clips [role=switch]").getAttribute("aria-checked")`), "true");
   await app.tap("Guardar 1 serie");
   await app.waitFor(`return !document.getElementById("sheet").open`);
 
