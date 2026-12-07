@@ -127,13 +127,33 @@ def get_workout(wid: str, conn=Depends(get_conn)):
 
     for e in exercises:
         e["sets"] = [s for s in sets if s["exercise_id"] == e["id"]]
-        e.update(_exercise_context(conn, e["id"], wid, w["date"], bool(w["is_deload"]), settings))
+        e.update(_exercise_context(conn, e["id"], wid, w["date"], bool(w["is_deload"]), settings, e.get("target_reps")))
     return {**w, "is_deload": bool(w["is_deload"]), "exercises": exercises}
 
 
-def _exercise_context(conn, ex_id: int, wid: str | None, day: str, is_deload: bool, settings: dict) -> dict:
-    """What the workout screen shows for an exercise: last time, and the deload suggestion."""
-    out = {"last": logic.last_session(conn, ex_id, wid, before=day), "suggestion": None}
+def _exercise_context(conn, ex_id: int, wid: str | None, day: str, is_deload: bool, settings: dict,
+                      target_reps: str | None = None) -> dict:
+    """What the workout screen shows for an exercise: last time, the deload suggestion,
+    the rep range (the block's: main lifts or accessories; else the routine's target)
+    and, outside deloads, the weight for the top set (logic.progress_suggestion)."""
+    out = {"last": logic.last_session(conn, ex_id, wid, before=day), "suggestion": None,
+           "reps_range": None, "progress": None}
+    b = logic.block_at(settings, logic.parse_date(day))
+    main = bool(b) and bool(conn.execute("SELECT 1 FROM block_goal WHERE block_id = ? AND exercise_id = ?",
+                                         (b["id"], ex_id)).fetchone())
+    text = (b["reps_main"] if main else b["reps_acc"]) if b else None
+    if text:
+        out["reps_range"] = {"text": text, "source": "block", "block": b["name"], "main": main, "rir": b["rir"]}
+    elif target_reps and logic.parse_range(target_reps):
+        out["reps_range"] = {"text": target_reps, "source": "routine", "block": None, "main": False, "rir": None}
+    rng = logic.parse_range(out["reps_range"]["text"]) if out["reps_range"] else None
+    if rng and not is_deload and not logic.is_timed(conn, ex_id):
+        base = logic.last_session(conn, ex_id, wid, before=day, non_deload=True)
+        if base:
+            p = logic.progress_suggestion(base["sets"], rng, settings["weight_step"])
+            if p:
+                p["from"]["date"] = base["date"]
+                out["progress"] = p
     if is_deload:
         base = logic.last_session(conn, ex_id, wid, before=day, non_deload=True)
         if base:
@@ -152,7 +172,7 @@ def plan(request: Request, conn=Depends(get_conn)):
     days = logic.routine_days(conn)
     for d in days:
         for e in d["exercises"]:
-            e.update(_exercise_context(conn, e["id"], None, today.isoformat(), is_deload, settings))
+            e.update(_exercise_context(conn, e["id"], None, today.isoformat(), is_deload, settings, e.get("target_reps")))
     b = logic.block_at(settings, today)
     block = {k: b[k] for k in ("id", "name", "reps_main", "reps_acc", "rir")} if b else None
     if block:

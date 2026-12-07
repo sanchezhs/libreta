@@ -483,6 +483,37 @@ def deload_suggestion(sets: list[dict], settings: dict) -> list[dict]:
     return out
 
 
+def parse_range(text: str | None) -> tuple[int, int] | None:
+    """A rep range as written in a block or the routine: "8-12", "8–12", "4/6", "10".
+    Anything else ("3+", "30-45s", "") is not a range of reps."""
+    if not text:
+        return None
+    parts = [p.strip() for p in text.replace("–", "-").replace("/", "-").split("-")]
+    if not 1 <= len(parts) <= 2 or not all(p.isdigit() for p in parts):
+        return None
+    lo, hi = int(parts[0]), int(parts[-1])
+    return (lo, hi) if 0 < lo <= hi else None
+
+
+def progress_suggestion(sets: list[dict], rng: tuple[int, int], step: float) -> dict | None:
+    """Double progression on the top set of the last normal session (its heaviest
+    weight, the most reps at it): at the top of the range or past it → up one step of
+    weight; inside it → same weight, one more rep; below it → same weight until the
+    range is reached. Only for exercises done with weight."""
+    weighted = [s for s in sets if s.get("reps") and (s.get("weight_kg") or 0) > 0]
+    if not weighted or step <= 0:
+        return None
+    w = max(s["weight_kg"] for s in weighted)
+    r = max(s["reps"] for s in weighted if s["weight_kg"] == w)
+    lo, hi = rng
+    base = {"from": {"weight_kg": w, "reps": r}, "range": [lo, hi]}
+    if r >= hi:
+        return {**base, "action": "up", "why": "above", "weight_kg": round_to(w + step, step) or w + step, "reps": lo}
+    if r < lo:
+        return {**base, "action": "keep", "why": "below", "weight_kg": w, "reps": lo}
+    return {**base, "action": "keep", "why": "in", "weight_kg": w, "reps": min(r + 1, hi)}
+
+
 def last_session(conn: sqlite3.Connection, exercise_id: int, exclude_workout: str | None,
                  before: str | None = None, non_deload: bool = False) -> dict | None:
     q = ("SELECT w.id, w.date, w.is_deload FROM workout w "

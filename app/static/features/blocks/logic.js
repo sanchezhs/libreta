@@ -169,3 +169,25 @@ export function blockBands(blocks, from, to) {
   return (blocks || []).filter((b) => b.end_date >= from && b.start_date <= to)
     .map((b) => ({ start: b.start_date, end: b.end_date, label: b.name, deload: b.deload_start }));
 }
+
+/** The workout's line for an exercise's range: "Principal · 8-12 reps · RIR 0-2". Only a
+ *  block's range: the routine's own target already shows as "Objetivo". */
+export function fmtRepsRange(r) {
+  if (!r || r.source !== "block") return null;
+  return [r.main ? "Principal" : "Accesorio", `${r.text} reps`, r.rir && `RIR ${r.rir}`].filter(Boolean).join(" · ");
+}
+
+/** The next weight (server: progress_suggestion), in words: { up, text, detail }. */
+export function fmtProgress(p) {
+  if (!p) return null;
+  const kg = (w) => `${num(w)} kg`;
+  const range = `${p.range[0]}${p.range[1] !== p.range[0] ? `-${p.range[1]}` : ""}`;
+  const was = `La última vez, ${p.from.reps} reps con ${kg(p.from.weight_kg)}`;
+  if (p.action === "up") {
+    return { up: true, text: `Sube a ${kg(p.weight_kg)}`, detail: `${was}: llegaste al tope de ${range}. Con el nuevo peso, desde ${p.reps} reps.` };
+  }
+  if (p.why === "below") {
+    return { up: false, text: `Mantén ${kg(p.weight_kg)}`, detail: `${was}: aún por debajo de ${range}. Sube cuando llegues a ${p.range[1]}.` };
+  }
+  return { up: false, text: `Mantén ${kg(p.weight_kg)} y busca ${p.reps} reps`, detail: `${was} (rango ${range}). Al llegar a ${p.range[1]}, sube.` };
+}

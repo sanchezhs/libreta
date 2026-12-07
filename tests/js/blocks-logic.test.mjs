@@ -106,3 +106,19 @@ test("chart bands only for blocks in range", () => {
   assert.deepEqual(blockBands(blocks, "2026-11-10", "2026-12-31").map((b) => b.label), ["B"]);
   assert.deepEqual(blockBands(blocks, "2026-11-01", "2026-11-30").map((b) => [b.label, b.deload]), [["A", "2026-11-02"], ["B", null]]);
 });
+
+import { fmtProgress, fmtRepsRange } from "../../app/static/features/blocks/logic.js";
+
+test("the workout's range line and next weight, in words", () => {
+  assert.equal(fmtRepsRange({ text: "8-12", source: "block", main: true, rir: "0-2" }), "Principal · 8-12 reps · RIR 0-2");
+  assert.equal(fmtRepsRange({ text: "10-15", source: "block", main: false, rir: null }), "Accesorio · 10-15 reps");
+  assert.equal(fmtRepsRange({ text: "8-10", source: "routine" }), null);
+  const from = { weight_kg: 25, reps: 14 };
+  assert.deepEqual(fmtProgress({ action: "up", why: "above", weight_kg: 27.5, reps: 8, from, range: [8, 12] }), {
+    up: true, text: "Sube a 27,5 kg", detail: "La última vez, 14 reps con 25 kg: llegaste al tope de 8-12. Con el nuevo peso, desde 8 reps." });
+  assert.equal(fmtProgress({ action: "keep", why: "in", weight_kg: 50, reps: 11, from: { weight_kg: 50, reps: 10 }, range: [8, 12] }).text,
+    "Mantén 50 kg y busca 11 reps");
+  assert.match(fmtProgress({ action: "keep", why: "below", weight_kg: 60, reps: 4, from: { weight_kg: 60, reps: 3 }, range: [4, 6] }).detail,
+    /por debajo de 4-6/);
+  assert.equal(fmtProgress(null), null);
+});

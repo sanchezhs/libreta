@@ -3,17 +3,20 @@
 import { parseDur, parseNum } from "../../core/format.js";
 
 /** Values for a new set of `ex`: a copy of the last set of this workout or, for the
- *  first ones, the deload suggestion or last time's set at that position. */
+ *  first ones, the deload suggestion or last time's set at that position. When it's
+ *  time to add weight (ex.progress, "up"), the first set (the top set) gets the new
+ *  weight; the rest follow last time. */
 export function nextValues(ex) {
   const timed = ex.kind === "time";
   const i = ex.sets.length;
   const ref = ex.sets.at(-1)
     || ex.suggestion?.sets?.[i] || ex.suggestion?.sets?.at(-1)
     || ex.last?.sets?.[i] || ex.last?.sets?.at(-1);
+  const up = i === 0 && !ex.suggestion && ex.progress?.action === "up";
   return {
     reps: timed ? null : ref?.reps ?? null,
     seconds: timed ? ref?.seconds ?? null : null,
-    weight_kg: ref?.weight_kg ?? null,
+    weight_kg: up ? ex.progress.weight_kg : ref?.weight_kg ?? null,
   };
 }
 

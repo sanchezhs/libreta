@@ -19,6 +19,7 @@ import { openQuickAdd } from "../../features/sets/quick-add.js";
 import { setEntrySettings } from "../../features/sets/settings.js";
 import { usePad } from "../../ui/numpad.js";
 import { haptic } from "../../platform/haptics.js";
+import { fmtProgress, fmtRepsRange } from "../../features/blocks/logic.js";
 
 /** The skill variant of a video set ({ label, short }), if any. */
 const variantOf = (ex, s) => (s.variant ? SKILLS[ex.skill]?.variants[s.variant] : null);
@@ -52,7 +53,8 @@ export function exerciseCard(w, ex, { timers, weightStep = 2.5, done = false, on
   const head = h("div", { class: "ex-head" },
     h("div", { class: "ex-title" },
       h("a", { href: `#/ejercicio/${ex.id}` }, ex.name),
-      target ? h("div", { class: "muted small" }, `Objetivo ${target}`) : null),
+      target ? h("div", { class: "muted small" }, `Objetivo ${target}`) : null,
+      fmtRepsRange(ex.reps_range) ? h("div", { class: "muted small ex-range" }, fmtRepsRange(ex.reps_range)) : null),
     h("div", { class: "ex-actions" },
       w.status === "open" && onDone ? h("button", {
         class: "icon ghost ex-done", "aria-pressed": String(done), "aria-label": `${ex.name}: hecho`, title: "Hecho: plegar la tarjeta",
@@ -79,6 +81,12 @@ export function exerciseCard(w, ex, { timers, weightStep = 2.5, done = false, on
       h("span", { class: "muted" }, `Última vez (${fmtDay(ex.last.date)}): `),
       ...byType(ex, ex.last.sets).map(([label, sets], k) => h("span", { class: "num" },
         k ? " · " : "", label ? `${label} ` : "", fmtSets(sets), unitOf(sets)))));
+  }
+  // the next weight for the top set (double progression in the block's or routine's range)
+  const prog = ex.suggestion ? null : fmtProgress(ex.progress);
+  if (prog) {
+    card.append(h("div", { class: `hint progress${prog.up ? " up" : ""}` },
+      h("strong", {}, prog.text), h("div", { class: "small" }, prog.detail)));
   }
 
   const labels = h("div", { class: `set-labels${timed ? " timed" : ""}${video ? " video" : ""}` }, h("span"), h("span", {}, timed ? "tiempo" : "reps"),

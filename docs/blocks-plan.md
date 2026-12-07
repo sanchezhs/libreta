@@ -157,6 +157,13 @@ dates contain it (no `block_id` column). Seeded templates (inserted once, by nam
    pull-ups going 12 → 14 at +25 and overrated nothing else; the summary doesn't use it.
    `tests/test_real_data.py` + `scripts/check-prod.sh` check a copy of the real DB.
 3. **Phase 3 (later):** rep ranges in the workout, weight suggestions.
+   *Built 2026-12-07.* Each exercise in a workout (and in the offline plan) gets
+   `reps_range` (the block's: reps_main for goal exercises, reps_acc for the rest;
+   without a block, the routine's target_reps if it is a range) and, outside deload
+   weeks, `progress`: double progression on the last normal session's top set
+   (`logic.progress_suggestion`): at or past the top of the range → one weight step up;
+   inside → same weight, one more rep; below → same weight. Weighted exercises only.
+   The first set of the workout is pre-filled with the new weight when it's "up".
 
 Each phase ships as: tests green (`uv run pytest`, `node --test tests/js`,
 `node --test tests/ui`), push of the deployed branch (deploys to the minipc), then

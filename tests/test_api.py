@@ -605,3 +605,45 @@ def test_progress_has_blocks_for_the_charts(client):
     blocks = client.get("/api/progress").json()["blocks"]
     assert [(b["name"], b["start_date"], b["end_date"], b["deload_start"]) for b in blocks] == [
         ("Hipertrofia", "2026-11-23", "2026-12-27", "2026-12-21"), ("Fuerza", "2026-12-28", "2027-01-17", None)]
+
+
+def test_workout_shows_block_range_and_next_weight(client):
+    day = setup_day(client)   # Torso: Fondos, Press banca (target 3, no reps)
+    ids = {e["name"]: e["id"] for e in client.get("/api/routine").json()["days"][0]["exercises"]}
+    client.put("/api/settings", json={"deload_every_weeks": 0})
+    client.post("/api/sync", json={"ops": [
+        {"op": "start", "id": "w1", "ts": 1, "data": {"date": "2026-12-02", "routine_day_id": day}},
+        put("a", "w1", ids["Fondos"], 2, 10, 50, 0), put("b", "w1", ids["Fondos"], 2, 10, 50, 1),
+        put("c", "w1", ids["Press banca"], 2, 16, 60, 0)]})
+    # no block, no routine reps: nothing to suggest
+    ex = {e["name"]: e for e in client.get("/api/plan?today=2026-12-09").json()["days"][0]["exercises"]}
+    assert ex["Fondos"]["reps_range"] is None and ex["Fondos"]["progress"] is None
+
+    client.post("/api/blocks?today=2026-12-07", json=block_body(reps_main="8-12", reps_acc="10-15", rir="0-2",
+                                                                goals=[{"exercise_id": ids["Fondos"], "weight_kg": 60, "reps": 11}]))
+    ex = {e["name"]: e for e in client.get("/api/plan?today=2026-12-09").json()["days"][0]["exercises"]}
+    f, p = ex["Fondos"], ex["Press banca"]
+    assert f["reps_range"] == {"text": "8-12", "source": "block", "block": "Hipertrofia", "main": True, "rir": "0-2"}
+    assert (f["progress"]["action"], f["progress"]["weight_kg"], f["progress"]["reps"]) == ("keep", 50, 11)
+    assert f["progress"]["from"] == {"weight_kg": 50, "reps": 10, "date": "2026-12-02"}
+    assert p["reps_range"]["text"] == "10-15" and not p["reps_range"]["main"]          # accessory range
+    assert (p["progress"]["action"], p["progress"]["weight_kg"]) == ("up", 62.5)
+
+    # an opened workout shows the same; in the deload week, the deload suggestion instead
+    wid = client.post("/api/workouts", json={"date": "2026-12-09", "routine_day_id": day}).json()["id"]
+    assert client.get(f"/api/workouts/{wid}").json()["exercises"][0]["progress"]["weight_kg"] == 50
+    dl = {e["name"]: e for e in client.get("/api/plan?today=2026-12-22").json()["days"][0]["exercises"]}
+    assert dl["Fondos"]["progress"] is None and dl["Fondos"]["suggestion"]
+
+
+def test_routine_target_reps_suggest_without_blocks(client):
+    r = client.post("/api/routine/days", json={"name": "Pierna", "weekday": 3,
+                                               "exercises": [{"name": "Sentadilla", "target_sets": 3, "target_reps": "8-10"}]})
+    day = r.json()["id"]
+    sq = client.get("/api/routine").json()["days"][0]["exercises"][0]["id"]
+    client.put("/api/settings", json={"deload_every_weeks": 0})
+    client.post("/api/sync", json={"ops": [{"op": "start", "id": "w1", "ts": 1, "data": {"date": "2026-12-03", "routine_day_id": day}},
+                                           put("a", "w1", sq, 2, 10, 80, 0)]})
+    e = client.get("/api/plan?today=2026-12-10").json()["days"][0]["exercises"][0]
+    assert e["reps_range"]["source"] == "routine"
+    assert (e["progress"]["action"], e["progress"]["weight_kg"]) == ("up", 82.5)

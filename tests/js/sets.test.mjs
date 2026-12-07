@@ -56,3 +56,13 @@ test("step: kilos off the grid land on it", () => {
   assert.equal(step(61.3, -1, "weight_kg", 2.5), 60);
   assert.equal(step(22, +1, "weight_kg", 5), 25);
 });
+
+test("nextValues: the top set takes the new weight when it's time to go up; the rest follow last time", () => {
+  const last = { sets: [set(14, 25), set(8, 25)] };
+  const progress = { action: "up", weight_kg: 27.5 };
+  assert.deepEqual(nextValues({ kind: "reps", sets: [], last, progress }), { reps: 14, seconds: null, weight_kg: 27.5 });
+  assert.deepEqual(nextValues({ kind: "reps", sets: [set(9, 27.5)], last, progress }), { reps: 9, seconds: null, weight_kg: 27.5 });
+  assert.deepEqual(nextValues({ kind: "reps", sets: [], last, progress: { action: "keep", weight_kg: 25 } }), { reps: 14, seconds: null, weight_kg: 25 });
+  // a deload suggestion wins
+  assert.deepEqual(nextValues({ kind: "reps", sets: [], last, progress, suggestion: { sets: [set(8, 25)] } }), { reps: 8, seconds: null, weight_kg: 25 });
+});

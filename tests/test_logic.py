@@ -316,3 +316,32 @@ def test_progression_card_sees_reps_past_12(conn):
     p = next(x for x in logic.progression(conn, date(2026, 12, 7)) if x["name"] == "Dominadas pronas")
     assert p["delta"] == 0                                    # the chart's capped estimate
     assert p["change"] == {"dir": 1, "text": "+2 reps"}       # what Inicio shows
+
+
+# ---------- phase 3: rep ranges and the next weight ----------
+
+def test_parse_range():
+    assert logic.parse_range("8-12") == (8, 12)
+    assert logic.parse_range("8–12") == (8, 12)
+    assert logic.parse_range(" 4 - 6 ") == (4, 6)
+    assert logic.parse_range("10") == (10, 10)
+    for bad in ("3+", "30-45s", "", None, "12-8", "0-5", "a-b"):
+        assert logic.parse_range(bad) is None, bad
+
+
+def test_progress_suggestion_double_progression():
+    sets = lambda *xs: [{"reps": r, "weight_kg": w} for r, w in xs]
+    # pull-ups +25: 14 reps on the top set, range 8-12 → add weight
+    up = logic.progress_suggestion(sets((14, 25), (8, 25), (6, 25)), (8, 12), 2.5)
+    assert (up["action"], up["weight_kg"], up["reps"], up["from"]) == ("up", 27.5, 8, {"weight_kg": 25, "reps": 14})
+    # dips +50, 10/10/10, range 8-12 → same weight, one more rep
+    keep = logic.progress_suggestion(sets((10, 50), (10, 50), (10, 50)), (8, 12), 2.5)
+    assert (keep["action"], keep["why"], keep["weight_kg"], keep["reps"]) == ("keep", "in", 50, 11)
+    # strength block 4-6: 3 reps at 60 → stay until 4
+    low = logic.progress_suggestion(sets((3, 60), (5, 55)), (4, 6), 2.5)
+    assert (low["action"], low["why"], low["weight_kg"], low["reps"]) == ("keep", "below", 60, 4)
+    # the top set is the heaviest, with its best reps (a pyramid's light sets don't count)
+    pyr = logic.progress_suggestion(sets((9, 120), (10, 100)), (8, 12), 2.5)
+    assert pyr["from"] == {"weight_kg": 120, "reps": 9} and pyr["action"] == "keep"
+    assert logic.progress_suggestion(sets((47, 0), (12, None)), (8, 12), 2.5) is None   # bodyweight: no weight to add
+    assert logic.progress_suggestion(sets((12, 47.8)), (8, 12), 2.5)["weight_kg"] == 50.0   # back onto the plates

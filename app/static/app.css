@@ -599,3 +599,6 @@ a.block-row { border: 1px solid var(--border); border-radius: 12px; background: 
 .viz-band.alt { fill: var(--surface-2); opacity: .9; }
 .viz-band.deload { fill: var(--deload-soft); opacity: .9; }
 .viz-band-label { font-size: 10px; fill: var(--text-2); }
+.hint.progress { border-left: 3px solid var(--border); }
+.hint.progress.up { border-left-color: var(--good); }
+.hint.progress.up strong { color: var(--good); }
