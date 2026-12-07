@@ -11,7 +11,7 @@ after(async () => { await app?.close(); });
 const bar = () => app.eval(`const b = document.querySelector(".rest-bar"); return b && !b.hidden ? b.className + " " + b.innerText : "hidden"`);
 // "+ Serie" opens the number pad, which covers the bar while typing: add and close it
 const addSet = async () => { await app.tap("+ Serie"); await app.tap(".pad [data-key='done']"); };
-const setRest = (patch) => app.eval(`const m = await import("/static/features/rest/rest.js"); m.setRestSettings(${JSON.stringify(patch)}); return m.restSettings()`);
+const setRest = (patch) => app.eval(`const m = await import("/static/features/workout/rest/rest.js"); m.setRestSettings(${JSON.stringify(patch)}); return m.restSettings()`);
 
 test("off by default: no bar, logging sets starts nothing", { skip: !canRun }, async () => {
   await app.open("#/");

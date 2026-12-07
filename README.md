@@ -103,15 +103,17 @@ app/
   main.py          the FastAPI app: puts the API together, serves the PWA and /sw.js
   deps.py          database connection, the client's date, shared types
   api/             one module per area: home, routine, workouts (+ sync), blocks, holds, lab
-  logic.py         training rules: blocks and deload weeks, last session, progress
+  logic/           training rules, one module per area: blocks and deloads, sessions,
+                   schedule, suggestions, progress, settings
   schema.sql, db.py
   static/          the app (vanilla JS modules, no build step)
     app.js         boot and router
     core/          dom, formats, navigation, settings on the device (store.js)
     platform/      the Android bridge (native.js), haptics, sound, native pose (pose.js)
-    data/          server calls (api.js), save queue, drafts and plan (offline.js)
+    data/          server calls (api.js), save queue (queue.js), open workouts (drafts.js), plan (plan.js)
     ui/            overlays (toast, sheet, dialog), number pad, charts, theme
-    features/      sets, records, session, rest, reminder, stopwatch, skills (video, live camera), blocks
+    features/      workout (sets, records, session, rest, stopwatch), reminder, skills (video, live camera),
+                   blocks, update
     views/         one file per screen; views/workout/ holds the workout screen's parts
     app.css        tokens → base → frame → components → one section per screen
     vendor/        MediaPipe model and WASM runtime for the browser (scripts/fetch-mediapipe.sh), not in git

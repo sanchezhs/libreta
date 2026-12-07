@@ -2,7 +2,7 @@
 // logged, and the exercise you're on (tap: scroll to it). Updates on every change of
 // sets (the workout screen calls update() on the cards' "sets" events) and each 30 s.
 import { h } from "../../core/dom.js";
-import { currentExercise, elapsedMin, fmtElapsed, setsLogged } from "../../features/session/logic.js";
+import { currentExercise, elapsedMin, fmtElapsed, setsLogged } from "../../features/workout/session/logic.js";
 
 export function sessionBar(w, done) {
   const time = h("span", { class: "num" });

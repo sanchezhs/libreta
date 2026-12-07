@@ -6,12 +6,12 @@
 // Like the stopwatch, it is measured from a timestamp and kept in localStorage, so a
 // locked phone or a killed app doesn't lose it.
 
-import { h } from "../../core/dom.js";
-import { stored, storedValue } from "../../core/store.js";
-import { fmtDur } from "../../core/format.js";
-import { beep } from "../../platform/sound.js";
-import { cancelNotify, notifyAt, onBackground } from "../../platform/native.js";
-import { haptic } from "../../platform/haptics.js";
+import { h } from "../../../core/dom.js";
+import { stored, storedValue } from "../../../core/store.js";
+import { fmtDur } from "../../../core/format.js";
+import { beep } from "../../../platform/sound.js";
+import { cancelNotify, notifyAt, onBackground } from "../../../platform/native.js";
+import { haptic } from "../../../platform/haptics.js";
 
 const NOTIFY_ID = 7101;
 export const REST_CHOICES = [60, 90, 120, 150, 180, 240, 300];

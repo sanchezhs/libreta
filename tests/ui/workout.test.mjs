@@ -107,10 +107,10 @@ test("the session bar counts sets and follows the exercise you're on", { skip: !
 });
 
 test("with the pad off in Ajustes, the system keyboard is used", { skip: !canRun }, async () => {
-  await app.eval(`(await import("/static/features/sets/settings.js")).setSetEntrySettings({ pad: false }); return true`);
+  await app.eval(`(await import("/static/features/workout/sets/settings.js")).setSetEntrySettings({ pad: false }); return true`);
   await app.open(`#/w/${wid}`);
   assert.equal(await app.eval(`return document.querySelector('${card("Remo")} input').getAttribute("inputmode")`), "numeric");
-  await app.eval(`(await import("/static/features/sets/settings.js")).setSetEntrySettings({ pad: true }); return true`);
+  await app.eval(`(await import("/static/features/workout/sets/settings.js")).setSetEntrySettings({ pad: true }); return true`);
 });
 
 test("back closes the pad first, and only the pad", { skip: !canRun }, async () => {

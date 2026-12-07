@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { changingField, nextValues, parseQuick, step } from "../../app/static/features/sets/logic.js";
+import { changingField, nextValues, parseQuick, step } from "../../app/static/features/workout/sets/logic.js";
 
 const set = (reps, weight_kg, seconds = null) => ({ reps, weight_kg, seconds });
 

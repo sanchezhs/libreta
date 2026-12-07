@@ -8,12 +8,12 @@ import { api } from "../data/api.js";
 import { getTheme, setTheme } from "../ui/theme.js";
 import { DEFAULT_SERVER, appVersion, isNative, openExternal, serverUrl, setServerUrl } from "../platform/native.js";
 import { newerApp } from "../features/update/update.js";
-import { REST_CHOICES, restSettings, setRestSettings } from "../features/rest/rest.js";
+import { REST_CHOICES, restSettings, setRestSettings } from "../features/workout/rest/rest.js";
 import { reminderSettings, setReminderSettings } from "../features/reminder/reminder.js";
-import { setTimerNotify, timerNotify } from "../features/stopwatch/stopwatch.js";
+import { setTimerNotify, timerNotify } from "../features/workout/stopwatch/stopwatch.js";
 import { fmtDur, todayISO } from "../core/format.js";
 import { trainingNow } from "../features/blocks/logic.js";
-import { setEntrySettings, setSetEntrySettings } from "../features/sets/settings.js";
+import { setEntrySettings, setSetEntrySettings } from "../features/workout/sets/settings.js";
 import { hapticSettings, setHapticSettings } from "../platform/haptics.js";
 import { FOLDERS, LENSES, QUALITIES, liveSettings, setLiveSettings, videoFolder } from "../features/skills/settings.js";
 

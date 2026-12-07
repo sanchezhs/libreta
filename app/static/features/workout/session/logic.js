@@ -1,6 +1,6 @@
 // The session at a glance: time since it started, sets logged, the exercise you're on.
 // Pure: a workout in, plain values out.
-import { isFilled } from "../../core/format.js";
+import { isFilled } from "../../../core/format.js";
 
 /** Whole minutes since the workout started, or null if unknown or implausible. */
 export function elapsedMin(w, now = Date.now()) {

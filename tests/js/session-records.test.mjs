@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { currentExercise, elapsedMin, fmtElapsed, setsLogged } from "../../app/static/features/session/logic.js";
-import { beatsLastBest } from "../../app/static/features/records/logic.js";
+import { currentExercise, elapsedMin, fmtElapsed, setsLogged } from "../../app/static/features/workout/session/logic.js";
+import { beatsLastBest } from "../../app/static/features/workout/records/logic.js";
 
 const set = (reps, weight_kg, seconds = null) => ({ reps, weight_kg, seconds });
 const ex = (id, sets, target_sets = 3, last = null) => ({ id, name: `E${id}`, kind: "reps", target_sets, sets, last });

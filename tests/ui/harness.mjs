@@ -219,7 +219,7 @@ export async function startApp({ native = true, width = 412, height: startHeight
     clearCalls: () => evaluate(`window.__calls = []; return true`),
     /** The workout as the server has it, after the app has sent its queue. */
     async serverWorkout(wid) {
-      await evaluate(`const m = await import("/static/data/offline.js"); await m.flush(); return true`);
+      await evaluate(`const m = await import("/static/data/queue.js"); await m.flush(); return true`);
       return (await fetch(`${base}/api/workouts/${wid}`)).json();
     },
     async screenshot(path) {

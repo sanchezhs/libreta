@@ -1,8 +1,8 @@
 // "+ Varias": several identical sets in one go, written as "3×10 60" or picked with
 // the count buttons. For the usual way of training: do the sets, type them at the end.
-import { h } from "../../core/dom.js";
-import { fmtDur, fmtKg } from "../../core/format.js";
-import { sheet } from "../../ui/overlays.js";
+import { h } from "../../../core/dom.js";
+import { fmtDur, fmtKg } from "../../../core/format.js";
+import { sheet } from "../../../ui/overlays.js";
 import { parseQuick } from "./logic.js";
 
 const fmtQuick = (n, v, timed) => {

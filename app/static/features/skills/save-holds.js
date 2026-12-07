@@ -11,7 +11,7 @@
 // didn't take the holds.
 import { isFilled } from "../../core/format.js";
 import { api } from "../../data/api.js";
-import { flush, queueDel, queuePut } from "../../data/offline.js";
+import { flush, queueDel, queuePut } from "../../data/queue.js";
 
 export const holdId = (hd) => `${hd.stem}#${hd.start.toFixed(1)}`;
 

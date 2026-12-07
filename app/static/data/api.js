@@ -18,7 +18,7 @@ export class OfflineError extends Error {}
 let showingSaved = false;
 export const isShowingSaved = () => showingSaved;
 export const setShowingSaved = (v) => { showingSaved = v; };
-// "get" after every GET: the save status (offline.js) shows whether the data is live.
+// "get" after every GET: the save status (queue.js) shows whether the data is live.
 export const apiEvents = new EventTarget();
 
 // The Android app has no service worker: it keeps the last answer to each GET

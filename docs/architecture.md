@@ -13,7 +13,8 @@ app/static/
   views/        screens; a folder when a screen has parts of its own (views/workout/)
   features/     one folder per feature: its rules (pure) + its UI pieces
   ui/           generic UI pieces with no training knowledge: overlays, stepper, charts, theme
-  data/         the server and the offline copy: api, save queue, drafts, plan
+  data/         the server and the offline copy: api.js, queue.js (save queue + status),
+                drafts.js (open workouts), plan.js (to start a workout offline)
   platform/     the device: native bridge, haptics, notifications, sound, pose (camera, video)
   core/         dom helpers, formats, navigation, local storage
 ```
@@ -30,23 +31,27 @@ Dependencies run downward only:
 | `platform/` | core |
 | `core/` | core only |
 
-Two features that work together (the stopwatch and the rest timer, the set editor and
-the records) meet in a view, which wires one's events to the other's functions. A
-feature never reaches into another; what they share lives in a lower layer (the beep is
+Two features that work together (the workout's pieces and skills or blocks) meet in a
+view, which wires one's events to the other's functions. A feature never reaches into
+another; what they share lives in a lower layer (the beep is
 `platform/sound.js`, not part of the stopwatch).
 
 ## Inside a feature
 
 ```
-features/sets/
+features/workout/sets/
   logic.js       pure rules: no DOM, no storage, no network. Unit-tested with node.
   quick-add.js   UI built on ui/ and core/; calls logic.js for every decision
   settings.js    the feature's options, through core/store.js (when it has any)
 ```
 
-Today's features: `sets` (copying, "3×10 60", steppers), `records` (↑/↓, new best),
-`session` (elapsed time, current exercise, "hecho"), `rest`, `stopwatch`, `reminder`,
-`skills` (holds from video files and from the live camera), `blocks` (training blocks: Inicio card, editor). Generic pieces they use: `ui/numpad.js`, `ui/overlays.js`,
+Today's features: `workout` (everything that only the workout screen uses, one
+subfolder per part: `sets` (copying, "3×10 60", steppers), `records` (↑/↓, new best),
+`session` (elapsed time, current exercise, "hecho"), `rest`, `stopwatch`), `reminder`,
+`skills` (holds from video files and from the live camera), `blocks` (training blocks:
+Inicio card, editor), `update`. The parts of `workout` are one feature, so they may
+import each other; the screen itself stays in `views/workout/`, because it also wires
+in skills and blocks. Generic pieces they use: `ui/numpad.js`, `ui/overlays.js`,
 `platform/haptics.js`, `platform/sound.js`.
 
 - **Rules go in `logic.js`**, written as functions of plain data (a workout, an

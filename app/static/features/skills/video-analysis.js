@@ -7,7 +7,7 @@ import * as nav from "../../core/nav.js";
 import { h } from "../../core/dom.js";
 import { sheet, toast } from "../../ui/overlays.js";
 import { api, OfflineError } from "../../data/api.js";
-import { getDraft, putDraft } from "../../data/offline.js";
+import { getDraft, putDraft } from "../../data/drafts.js";
 import { SKILLS, fmt, variantName } from "./skills.js";
 import { makeTrack } from "./analysis/pose.js";
 import { saveHolds } from "./save-holds.js";

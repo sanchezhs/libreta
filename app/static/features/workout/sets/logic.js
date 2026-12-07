@@ -1,6 +1,6 @@
 // Entering sets fast: what "+ Serie" copies, which value it offers to change, the
 // quick "3×10 40" syntax, steppers. Pure: plain sets in, plain sets out.
-import { parseDur, parseNum } from "../../core/format.js";
+import { parseDur, parseNum } from "../../../core/format.js";
 
 /** Values for a new set of `ex`: a copy of the last set of this workout or, for the
  *  first ones, the deload suggestion or last time's set at that position. When it's

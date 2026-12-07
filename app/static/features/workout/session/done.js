@@ -1,6 +1,6 @@
 // Exercises marked "hecho" in the open workout: their cards fold up. Optional and kept
 // on this device only; nothing else depends on it.
-import { storedValue } from "../../core/store.js";
+import { storedValue } from "../../../core/store.js";
 
 const store = storedValue("libreta.done.v1");   // { workout: id, exercises: [ids] }
 

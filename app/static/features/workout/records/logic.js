@@ -1,6 +1,6 @@
 // Comparing a set with last time: the ↑/↓ next to each set, the workout summary's
 // "mejor que la última vez" and the new-best moment. Pure: plain sets in, numbers out.
-import { isFilled } from "../../core/format.js";
+import { isFilled } from "../../../core/format.js";
 
 // A set "scores" by what matters for its kind: seconds for timed sets, estimated 1RM
 // (Epley) when both have weight, reps when neither does. Mixed (weight now, none

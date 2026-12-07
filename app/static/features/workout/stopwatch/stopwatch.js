@@ -5,13 +5,13 @@
 // or a throttled tab never loses seconds. A running timer is also kept in
 // localStorage: if the phone kills the app mid-hold, reopening the workout resumes it.
 
-import { h } from "../../core/dom.js";
-import { stored } from "../../core/store.js";
-import { sheet } from "../../ui/overlays.js";
-import { fmtDur } from "../../core/format.js";
-import { cancelNotify, keepAwake, notifyAt, onBackground, vibrate } from "../../platform/native.js";
-import { haptic } from "../../platform/haptics.js";
-import { beep } from "../../platform/sound.js";
+import { h } from "../../../core/dom.js";
+import { stored } from "../../../core/store.js";
+import { sheet } from "../../../ui/overlays.js";
+import { fmtDur } from "../../../core/format.js";
+import { cancelNotify, keepAwake, notifyAt, onBackground, vibrate } from "../../../platform/native.js";
+import { haptic } from "../../../platform/haptics.js";
+import { beep } from "../../../platform/sound.js";
 
 const KEY = "libreta.timer.v1";
 const NOTIFY_IDS = [7001, 7002, 7003, 7004];   // one per target; only one timer runs at a time

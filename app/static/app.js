@@ -1,11 +1,11 @@
 import { h } from "./core/dom.js";
 import { toast } from "./ui/overlays.js";
-import { flush, initQueue } from "./data/offline.js";
+import { flush, initQueue } from "./data/queue.js";
 import { initSaveStatus } from "./views/save-status.js";
 import * as nav from "./core/nav.js";
 import { applyTheme } from "./ui/theme.js";
 import { initNative, isNative } from "./platform/native.js";
-import { initRest, showRestIdle } from "./features/rest/rest.js";
+import { initRest, showRestIdle } from "./features/workout/rest/rest.js";
 import { renderHome, savedHome } from "./views/home.js";
 import { renderWorkout } from "./views/workout/workout.js";
 import { renderHistory, renderExercise } from "./views/history.js";

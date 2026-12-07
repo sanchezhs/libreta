@@ -1,10 +1,10 @@
 // Save status in the top bar, as an icon: "saved" shows a check that fades after 3 s;
 // "saving" a small spinner; offline a crossed cloud that stays (it matters), with the
 // number of changes still on the phone. Tapping it says it in words; screen readers
-// get the words too. The state itself comes from the save queue (data/offline.js).
+// get the words too. The state itself comes from the save queue (data/queue.js).
 import { h } from "../core/dom.js";
 import { toast } from "../ui/overlays.js";
-import { queueEvents, saveStatus } from "../data/offline.js";
+import { queueEvents, saveStatus } from "../data/queue.js";
 
 const ICONS = {
   saved: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
