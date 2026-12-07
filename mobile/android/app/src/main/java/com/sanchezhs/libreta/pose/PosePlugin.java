@@ -37,9 +37,11 @@ import java.util.concurrent.Executors;
  *   analyzeVideo({ uri, fps })      → { width, height, duration, delegate, frames: [{ t, pts }] }
  *                                     with "progress" events { fraction }; cancel() stops it
  *   thumb({ uri, t, size })         → { url } (a JPEG data URL)
- *   clip({ uri, start, end, folder, name, shortSide?, bitrate?, takenMs? })
- *                                   → { uri, existed }: [start, end] s of the video as a clip
- *                                     of its own in folder/name (Clipper); existed: it was there
+ *   clip({ uri, start, end, name, shortSide?, bitrate? })
+ *                                   → { path, bytes, existed }: [start, end] s of the video as a
+ *                                     clip of the app's own, clips/name (Clipper)
+ *   clips()                         → { clips: [{ name, path, bytes }] } the ones kept here
+ *   deleteClip({ name })            removes one (once the server has it)
  * Live (LiveSession): the camera under the page, landmarks as "pose" events
  *   { t, w, h, pts, rec, mirrored }.
  *   startLive({ lens: "back" | "front", zoom? }) → { min, max, zoom } when the preview runs
@@ -161,25 +163,46 @@ public class PosePlugin extends Plugin {
         }).start();
     }
 
+    private static final String CLIP_NAME = "[\\w.-]{1,150}\\.mp4";
+
     @PluginMethod
     public void clip(PluginCall call) {
-        String uri = call.getString("uri");
+        String uri = call.getString("uri"), name = call.getString("name");
         Double start = call.getDouble("start"), end = call.getDouble("end");
-        String folder = call.getString("folder"), name = call.getString("name");
         if (uri == null || start == null || end == null || end <= start) { call.reject("Falta el vídeo o el tramo"); return; }
-        // a folder of the gallery and a plain file name (the page builds them; this keeps it so)
-        if (folder == null || !folder.matches("(Movies|DCIM)(/[^/]+)+")) { call.reject("Carpeta no válida"); return; }
-        if (name == null || !name.matches("[^/\\\\]+\\.mp4")) { call.reject("Nombre no válido"); return; }
-        long taken = call.getLong("takenMs", 0L);
-        Clipper.clip(getContext(), Uri.parse(uri), start, end, folder, name,
-            call.getInt("shortSide", 720), call.getInt("bitrate", 2_500_000), taken,
-            (out, existed, err) -> {
+        if (name == null || !name.matches(CLIP_NAME)) { call.reject("Nombre no válido"); return; }
+        Clipper.clip(getContext(), Uri.parse(uri), start, end, name,
+            call.getInt("shortSide", 720), call.getInt("bitrate", 2_500_000),
+            (file, existed, err) -> {
                 if (err != null) { call.reject(err, "CLIP"); return; }
-                JSObject res = new JSObject();
-                res.put("uri", out);
-                res.put("existed", existed);
-                call.resolve(res);
+                call.resolve(describeClip(file).put("existed", existed));
             });
+    }
+
+    @PluginMethod
+    public void clips(PluginCall call) {
+        JSArray list = new JSArray();
+        java.io.File[] files = Clipper.dir(getContext()).listFiles();
+        if (files != null) for (java.io.File f : files) if (f.getName().matches(CLIP_NAME)) list.put(describeClip(f));
+        JSObject res = new JSObject();
+        res.put("clips", list);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void deleteClip(PluginCall call) {
+        String name = call.getString("name");
+        if (name == null || !name.matches(CLIP_NAME)) { call.reject("Nombre no válido"); return; }
+        new java.io.File(Clipper.dir(getContext()), name).delete();
+        call.resolve();
+    }
+
+    private static JSObject describeClip(java.io.File f) {
+        JSObject o = new JSObject();
+        o.put("name", f.getName());
+        o.put("path", f.getAbsolutePath());
+        o.put("bytes", f.length());
+        return o;
     }
 
     // ---------- live ----------

@@ -14,6 +14,25 @@ export async function fetchT(url, opts = {}, ms = 8000) {
 
 export class OfflineError extends Error {}
 
+/** A server path as a full URL, for what the page loads by itself (<video src>). */
+export const mediaUrl = (path) => serverUrl() + path;
+
+/**
+ * Send a file (a Blob) to the server with PUT. Slow links get time: two minutes.
+ * Throws OfflineError without connection, Error(detail) with its status if refused.
+ */
+export async function upload(path, blob, type = "application/octet-stream") {
+  let res;
+  try { res = await fetchT(path, { method: "PUT", headers: { "Content-Type": type }, body: blob }, 120000); }
+  catch { throw new OfflineError("Sin conexión"); }
+  if (!res.ok) {
+    let msg = `Error ${res.status}`;
+    try { const j = await res.json(); if (typeof j.detail === "string") msg = j.detail; } catch {}
+    throw Object.assign(new Error(msg), { status: res.status });
+  }
+  return res.json();
+}
+
 // True while the screen shows data the service worker kept from a previous visit.
 let showingSaved = false;
 export const isShowingSaved = () => showingSaved;

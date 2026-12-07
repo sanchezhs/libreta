@@ -3,8 +3,8 @@
 // browser, see analysis/engine.js) and never uploaded. Each hold the
 // detector finds becomes a set of the exercise (seconds) and a skill hold with its
 // angles (Progress → skill card). Analysing the same video again updates, not duplicates.
-// With "Recortar en la galería" ticked (app only, off by default), saving also cuts each
-// hold and each failed try into Movies/Libreta/<skill>/<type> (clips.js).
+// In the app, saving also cuts each hold and each failed try as a short clip and sends
+// it to the server (clips.js), to watch them later; the gallery is only read.
 import * as nav from "../../core/nav.js";
 import { h } from "../../core/dom.js";
 import { sheet, toast } from "../../ui/overlays.js";
@@ -15,8 +15,7 @@ import { makeTrack } from "./analysis/pose.js";
 import { saveHolds } from "./save-holds.js";
 import { chooseVideos, nativePose, openVideo } from "./analysis/engine.js";
 import { clipJobs } from "./logic.js";
-import { clipSettings, setClipSettings } from "./settings.js";
-import { clipsSummary, makeClips } from "./clips.js";
+import { clipsSummary, cutAndUpload } from "./clips.js";
 
 export const stemOf = (name) => name.replace(/\.[^.]+$/, "").replace(/[^\w.-]+/g, "_").slice(0, 80);
 /** "7 intentos, 2 aguantes" */
@@ -63,7 +62,7 @@ function keepScreenOn() {
  */
 export function openVideoAnalysis(w, ex, { prepared = null } = {}) {
   const body = h("div", { class: "stack", style: "gap:12px" });
-  let ctl = null, vid = null, clipBox = null;
+  let ctl = null, vid = null;
   const close = sheet(() => [h("h2", {}, ex.name), body], { label: `Analizar vídeo: ${ex.name}` });
   close.closed.then(() => { ctl?.abort(); vid?.close(); });
   // A tap outside must not throw away an analysis in progress or its results.
@@ -160,40 +159,27 @@ export function openVideoAnalysis(w, ex, { prepared = null } = {}) {
     results(videos);
   };
 
-  // ---- the clips: each hold and failed try as a video of its own in the gallery ----
-  // Only in the app (it reads the video again by its uri); remembered for next time.
-  const clipOption = (videos) => {
-    clipBox = null;
-    if (!nativePose() || !videos.some((v) => v.file?.uri && !v.error)) return null;
-    const sw = clipBox = h("button", { type: "button", class: "switch", role: "switch",
-      onclick: () => { setClipSettings({ on: !sw.checked }); paint(); } },
-    h("span", { class: "switch-label" }, "Recortar en la galería"),
-    h("span", { class: "switch-track", "aria-hidden": "true" }, h("span", { class: "switch-thumb" })));
-    const paint = () => {
-      sw.checked = clipSettings().on;
-      sw.classList.toggle("on", sw.checked);
-      sw.setAttribute("aria-checked", String(sw.checked));
-    };
-    paint();
-    return h("div", { class: "vid-clips" }, sw,
-      h("p", { class: "muted small", style: "margin:0" },
-        `Cada aguante y cada fallo como un vídeo corto, en el álbum de ${SKILLS[ex.skill].name}. El original no se toca.`));
-  };
-  /** Cut the clips after saving, with a progress bar; resolves with the summary text or null. */
+  // ---- the clips: each hold and failed try as a short video, kept by the server ----
+  // Only in the app (it reads the video again by its uri). Resolves with the summary
+  // text, or null when there was nothing to cut.
   const cutClips = async (videos) => {
-    if (!clipBox?.checked) return null;
-    const jobs = clipJobs(videos, SKILLS[ex.skill], w.date);
+    if (!nativePose()) return null;
+    const jobs = clipJobs(videos, { skill: ex.skill, date: w.date, workoutId: w.id });
     if (!jobs.length) return null;
+    const title = h("strong", {}, "Guardando los clips");
     const bar = h("progress", { max: 1, value: 0, class: "vid-progress" });
     const label = h("div", { class: "muted small" }, "");
     ctl = new AbortController();
-    show(h("strong", {}, "Recortando en la galería"), bar, label,
+    show(title, bar, label,
+      h("p", { class: "muted small", style: "margin:0" }, "Cada aguante y cada fallo, como un vídeo corto para verlo luego. El vídeo de la galería no se toca."),
       h("button", { class: "block", onclick: () => ctl.abort() }, "Parar"));
     const awake = keepScreenOn();
     try {
-      const r = await makeClips(jobs, { signal: ctl.signal, onProgress: (i, n) => { bar.value = i / n; label.textContent = `${i} de ${n}`; } });
-      if (r.failed.length) console.warn("clips that failed", r.failed);
-      return clipsSummary(r) + (r.failed.length ? ` (${r.failed[0].error})` : "");
+      const r = await cutAndUpload(jobs, { signal: ctl.signal, onProgress: (phase, i, n) => {
+        bar.value = n ? i / n : 1;
+        label.textContent = `${phase === "cut" ? "Recortando" : "Subiendo"} ${Math.min(i + 1, n)} de ${n}`;
+      } });
+      return clipsSummary(r);
     } finally { awake.release(); }
   };
 
@@ -254,7 +240,6 @@ export function openVideoAnalysis(w, ex, { prepared = null } = {}) {
       } }, `Guardar ${totalTries === 1 ? "el intento" : `los ${totalTries} intentos`}`) : null;
       show(...sections,
         totalTries ? h("p", { style: "margin:0" }, tries(totalTries, 0)) : null,
-        totalTries ? clipOption(videos) : null,
         keepTries,
         h("p", { class: "muted small", style: "margin:0" }, `Un aguante cuenta desde ~1,5 s con las piernas juntas arriba. ${sk.filming}`),
         h("button", { class: "block", onclick: pick }, "Probar con otros vídeos"));
@@ -265,7 +250,6 @@ export function openVideoAnalysis(w, ex, { prepared = null } = {}) {
       h("p", { class: "muted small", style: "margin:0" }, "Desmarca los que no quieras guardar (por ejemplo, un intento que no cuenta).",
         holds.some((hd) => hd.auto) ? " El tipo (libre, pared…) se ha detectado solo: revísalo." : ""),
       ...sections,
-      clipOption(videos),
       h("div", { class: "dlg-actions" }, h("button", { onclick: () => close() }, "Cancelar"), saveBtn));
   };
 

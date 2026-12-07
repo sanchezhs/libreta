@@ -77,7 +77,8 @@ def list_holds(skill: str | None = None, video: str | None = None, conn=Depends(
         if val:
             where.append(f"h.{col} = ?")
             args.append(val)
-    sql = (f"SELECT {', '.join('h.' + c for c in HOLD_COLS)}, p.hold_id IS NOT NULL AS has_pose "
+    sql = (f"SELECT {', '.join('h.' + c for c in HOLD_COLS)}, p.hold_id IS NOT NULL AS has_pose, "
+           "EXISTS (SELECT 1 FROM skill_clip c WHERE c.hold_id = h.id) AS has_clip "
            "FROM skill_hold h LEFT JOIN skill_hold_pose p ON p.hold_id = h.id")
     if where:
         sql += " WHERE " + " AND ".join(where)
@@ -85,7 +86,7 @@ def list_holds(skill: str | None = None, video: str | None = None, conn=Depends(
     awhere = " WHERE " + " AND ".join(w.removeprefix("h.") for w in where) if where else ""
     attempts = conn.execute(f"SELECT skill, video, date, attempts, holds FROM skill_attempts{awhere} ORDER BY date, video",
                             args).fetchall()
-    return {"holds": [{**_hold(r), "has_pose": bool(r["has_pose"])} for r in rows],
+    return {"holds": [{**_hold(r), "has_pose": bool(r["has_pose"]), "has_clip": bool(r["has_clip"])} for r in rows],
             "attempts": [dict(r) for r in attempts]}
 
 
@@ -95,7 +96,9 @@ def get_hold(hold_id: str, conn=Depends(get_conn)):
     if not r:
         raise HTTPException(404, "Aguante no encontrado")
     p = conn.execute("SELECT data FROM skill_hold_pose WHERE hold_id = ?", (hold_id,)).fetchone()
-    return {**_hold(r), "pose": json.loads(p["data"]) if p else None}
+    # its clip, if uploaded: second 0 of the clip is start_s of the video
+    c = conn.execute("SELECT start_s, end_s, state FROM skill_clip WHERE hold_id = ?", (hold_id,)).fetchone()
+    return {**_hold(r), "pose": json.loads(p["data"]) if p else None, "clip": dict(c) if c else None}
 
 
 class HoldPatch(BaseModel):

@@ -12,8 +12,7 @@
 import { isFilled } from "../../core/format.js";
 import { api } from "../../data/api.js";
 import { flush, queueDel, queuePut } from "../../data/queue.js";
-
-export const holdId = (hd) => `${hd.stem}#${hd.start.toFixed(1)}`;
+import { holdId } from "./logic.js";
 
 export async function saveHolds(w, ex, holds, tries = []) {
   const attempts = tries.filter((v) => v.attempts != null).map((v) => ({

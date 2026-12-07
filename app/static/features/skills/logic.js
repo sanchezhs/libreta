@@ -78,11 +78,18 @@ export function skillSummary(skill, holds, attempts, today) {
   };
 }
 
-// ---------- clips (a hold or a failed try as a video of its own, on the phone) ----------
+// ---------- clips (a hold or a failed try as a video of its own) ----------
+// The phone cuts them into the app's own folder (never the gallery), uploads them, and
+// the server keeps and compresses them (app/clips.py). A hold's clip has the hold's id.
 
 export const CLIP_PAD = 1.5;          // seconds before and after, as the pose track keeps
-export const CLIPS_FOLDER = "Movies/Libreta";
-export const FAILS_FOLDER = "Fallos";
+
+/** A hold's id: its video and the second it starts (analysing again updates it). */
+export const holdId = (hd) => `${hd.stem}#${hd.start.toFixed(1)}`;
+/** A failed try's id, apart from the holds': "<video>#f<second>". */
+export const failId = (stem, start) => `${stem}#f${start.toFixed(1)}`;
+/** The clip's file name on the phone: its id with only safe characters. */
+export const clipFile = (id) => `${id.replace(/[^\w.-]/g, "_")}.mp4`;
 
 /** The tries [{ start, end }] that became no hold: none of `holds` overlaps them. */
 export function failedTries(tries, holds) {
@@ -101,45 +108,23 @@ export function clipWindow(item, duration = null) {
   return [Math.max(0, item.start - CLIP_PAD), duration ? Math.min(duration, end) : end];
 }
 
-/** Where a clip goes: "Movies/Libreta/Pino/Libre", or ".../Pino/Fallos" for a failed try. */
-export const clipFolder = (skillName, variantShort = null) => `${CLIPS_FOLDER}/${skillName}/${variantShort || FAILS_FOLDER}`;
-
-const tenths = (s) => (Math.round(s * 10) / 10).toFixed(1).replace(".", ",");
 /**
- * The clip's file name: the date, the hold's seconds (or "fallo"), then the video and
- * the second it starts in it, so cutting the same video again finds the clip made before.
- * "2026-12-05 32,0 s - VID_1 0m05s.mp4", "2026-12-05 fallo - VID_1 1m12s.mp4"
+ * The clips to cut from analysed videos: every hold kept, and every failed try. Only
+ * videos the phone can read again (with a uri).
+ * videos: [{ file: { uri }, stem, duration, holds, tries: [{ start, end }] }]
+ * → [{ id, file, uri, start, end, meta }], meta: what the server stores with it
+ *   ({ kind, skill, video, date, start, end, try_start?, try_end?, workout_id? }).
  */
-export function clipName(date, stem, start, seconds = null) {
-  const at = `${Math.floor(start / 60)}m${String(Math.floor(start % 60)).padStart(2, "0")}s`;
-  return `${date} ${seconds == null ? "fallo" : `${tenths(seconds)} s`} - ${stem} ${at}.mp4`;
-}
-
-/**
- * When the clip was filmed (ms), for the gallery's order: the video's file is
- * written when it ends, so its start is lastModified − duration. null if unknown.
- */
-export function clipTakenMs(lastModified, duration, start) {
-  if (!lastModified || !duration) return null;
-  return Math.round(lastModified - (duration - start) * 1000);
-}
-
-/**
- * The clips to cut from analysed videos: every hold kept (in its variant's folder) and
- * every failed try (in Fallos). Only videos the phone can read again (with a uri).
- * videos: [{ file: { uri, lastModified }, stem, duration, holds, tries: [{ start, end }] }]
- * sk: the skill ({ name, variants }); date: the workout's YYYY-MM-DD.
- * → [{ uri, start, end, folder, name, takenMs }]
- */
-export function clipJobs(videos, sk, date) {
-  const job = (v, item, folder, seconds) => {
+export function clipJobs(videos, { skill, date, workoutId = null }) {
+  const job = (v, id, item, kind) => {
     const [start, end] = clipWindow(item, v.duration);
-    return { uri: v.file.uri, start, end, folder, name: clipName(date, v.stem, item.start, seconds),
-      takenMs: clipTakenMs(v.file.lastModified, v.duration, start) };
+    const meta = { kind, skill, video: v.stem, date, start: round3(start), end: round3(end),
+      ...(kind === "fail" ? { try_start: round3(item.start), try_end: round3(item.end), ...(workoutId ? { workout_id: workoutId } : {}) } : {}) };
+    return { id, file: clipFile(id), uri: v.file.uri, start, end, meta };
   };
   return videos.filter((v) => v.file?.uri && !v.error).flatMap((v) => [
-    ...v.holds.filter((hd) => hd.keep !== false)
-      .map((hd) => job(v, hd, clipFolder(sk.name, sk.variants[hd.variant]?.short), hd.seconds)),
-    ...failedTries(v.tries || [], v.holds).map((t) => job(v, t, clipFolder(sk.name), null)),
+    ...v.holds.filter((hd) => hd.keep !== false).map((hd) => job(v, holdId({ ...hd, stem: v.stem }), hd, "hold")),
+    ...failedTries(v.tries || [], v.holds).map((t) => job(v, failId(v.stem, t.start), t, "fail")),
   ]);
 }
+const round3 = (x) => Math.round(x * 1000) / 1000;

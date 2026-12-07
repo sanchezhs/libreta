@@ -6,6 +6,7 @@ import * as nav from "./core/nav.js";
 import { applyTheme } from "./ui/theme.js";
 import { initNative, isNative } from "./platform/native.js";
 import { initRest, showRestIdle } from "./features/workout/rest/rest.js";
+import { initClips } from "./features/skills/clips.js";
 import { renderHome, savedHome } from "./views/home.js";
 import { renderWorkout } from "./views/workout/workout.js";
 import { renderHistory, renderExercise } from "./views/history.js";
@@ -165,6 +166,7 @@ window.addEventListener("hashchange", route);
 initSaveStatus();
 initQueue();
 route();
+initClips();   // clips an earlier session couldn't upload
 
 nav.initSwipeBack(() => !!current?.parent || nav.canGoBack(), () => nav.back(current?.parent || "#/"));
 

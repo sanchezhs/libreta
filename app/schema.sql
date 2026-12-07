@@ -109,6 +109,31 @@ CREATE TABLE IF NOT EXISTS skill_attempts (
     PRIMARY KEY (skill, video)
 );
 
+-- Clips: a hold or a failed try cut from its video on the phone, uploaded and kept
+-- next to the database in clips/ (the file name in `file`), then compressed there
+-- (app/clips.py: 'raw' as uploaded, 'ready' compressed, 'failed' kept as uploaded).
+-- The clip's second 0 is start_s of the video, so a hold's pose track (from t0 =
+-- start_s) lines up with it. A hold's clip goes with the hold; a failure's with its
+-- workout. Their files are removed by the compression worker's sweep.
+CREATE TABLE IF NOT EXISTS skill_clip (
+    id         TEXT PRIMARY KEY,         -- the hold's id, or "<video>#f<second>" for a failure
+    kind       TEXT NOT NULL CHECK (kind IN ('hold', 'fail')),
+    hold_id    TEXT REFERENCES skill_hold(id) ON DELETE CASCADE,
+    workout_id TEXT REFERENCES workout(id) ON DELETE CASCADE,
+    skill      TEXT NOT NULL,
+    video      TEXT NOT NULL,
+    date       TEXT NOT NULL,            -- YYYY-MM-DD
+    start_s    REAL NOT NULL,            -- where the clip starts and ends in the video
+    end_s      REAL NOT NULL,
+    try_start  REAL,                     -- a failure: the try itself, inside the clip
+    try_end    REAL,
+    file       TEXT NOT NULL,
+    state      TEXT NOT NULL DEFAULT 'raw' CHECK (state IN ('raw', 'ready', 'failed')),
+    bytes      INTEGER NOT NULL,
+    raw_bytes  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS skill_clip_skill ON skill_clip(skill, kind, date);
+
 -- Training blocks: a run of weeks (e.g. 4 + a deload) with a goal. Deloads come only
 -- with blocks: the block decides which week is one; outside them none is planned. A workout belongs to the block whose dates
 -- contain it. Templates fill a new block's fields; a block keeps its own copy, so

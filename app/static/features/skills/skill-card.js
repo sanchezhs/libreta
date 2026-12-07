@@ -2,8 +2,9 @@
 // holds measured from video. Everything skill-specific comes from the registry in
 // ../skills.js; this file only knows "holds with seconds and some metrics".
 import { h } from "../../core/dom.js";
-import { withHelp } from "../../ui/overlays.js";
+import { sheet, withHelp } from "../../ui/overlays.js";
 import { fmtDate } from "../../core/format.js";
+import { api, mediaUrl } from "../../data/api.js";
 import { dataTable, lineChart, toT } from "../../ui/charts.js";
 import { fmt } from "./skills.js";
 
@@ -114,6 +115,42 @@ function holdList(skill, holds) {
 }
 
 /**
+ * The failed tries of the period, as clips kept by the server (cut when their video
+ * was analysed in the app): loaded when opened; tap one to watch it.
+ */
+function failList(slug, from) {
+  const list = h("ul", { class: "hold-list" }, h("li", { class: "muted small" }, "Cargando…"));
+  let loaded = false;
+  const box = h("details", { class: "viz-table", ontoggle: async () => {
+    if (!box.open || loaded) return;
+    loaded = true;
+    let fails = [];
+    try { fails = (await api(`/api/clips?skill=${encodeURIComponent(slug)}&kind=fail`)).clips.filter((c) => c.date >= from); }
+    catch { loaded = false; list.replaceChildren(h("li", { class: "muted small" }, "Sin conexión")); return; }
+    list.replaceChildren(...(fails.length ? [...fails].reverse().map((c) => h("li", {},
+      h("a", { href: "#", onclick: (e) => { e.preventDefault(); playClip(c); } },
+        h("span", {}, fmtDate(c.date, { day: "numeric", month: "short" })),
+        h("span", { class: "muted" }, c.video),
+        h("strong", { class: "num" }, c.try_end != null ? fmt.sec(c.try_end - c.try_start) : ""),
+        h("span", { class: "chev", "aria-hidden": "true" }, "▸"))))
+      : [h("li", { class: "muted small" }, "Ningún fallo guardado en este periodo. Se guardan al analizar vídeos en la app.")]));
+  } }, h("summary", {}, "Ver fallos"), list);
+  return box;
+}
+
+/** A failure's clip, in a sheet: the video with its controls, looping. */
+function playClip(c) {
+  const v = h("video", { src: mediaUrl(`/api/clips/${encodeURIComponent(c.id)}/video`), controls: true, autoplay: true,
+    muted: true, loop: true, playsinline: true, class: "clip-player" });
+  const close = sheet(() => [
+    h("h2", {}, `Fallo · ${fmtDate(c.date, { day: "numeric", month: "short" })}`),
+    v,
+    h("p", { class: "muted small", style: "margin:0" }, `${c.video}, en el vídeo ${Math.floor(c.try_start / 60)}:${String(Math.floor(c.try_start % 60)).padStart(2, "0")}`),
+  ], { label: "Fallo" });
+  close.closed.then(() => { v.pause(); v.removeAttribute("src"); v.load(); });
+}
+
+/**
  * Draw one skill's card into `card`.
  * slug: the skill's id; skill: its registry entry; holds: its rows from /api/holds;
  * from: ISO date where the chosen period starts; store: the Progress screen's
@@ -141,6 +178,7 @@ export function drawSkill(card, slug, skill, holds, from, store, attempts = []) 
     ...tiles(skill, inRange, triesInRange),
     inRange.length ? chart(skill, M, inRange) : h("p", { class: "empty" }, "Sin aguantes en este periodo."),
     skill.review ? holdList(skill, inRange) : null,
+    skill.detector ? failList(slug, from) : null,
     dataTable(["Fecha", "Tipo", "Aguante", ...cols.map((m) => m.column)],
       [...inRange].reverse().map((hd) => [
         fmtDate(hd.date, { day: "numeric", month: "short", year: "2-digit" }), label(hd), fmt.sec(hd.seconds),

@@ -42,13 +42,19 @@ export async function videoThumb(uri, t, size = 160) {
 }
 
 /**
- * Seconds [start, end] of a video as a clip of its own in the gallery: folder/name
- * (e.g. "Movies/Libreta/Pino/Libre", "… .mp4"), short side scaled to `shortSide`,
- * re-encoded at `bitrate`. takenMs: when it was filmed, for the gallery's order.
- * → { uri, existed } (existed: a clip with that name was there, left as it was).
+ * Seconds [start, end] of a video as a clip of the app's own (its private folder, not
+ * the gallery): short side scaled to `shortSide`, re-encoded at `bitrate`, no audio.
+ * name: a file name ("[\\w.-]+.mp4"). → { name, path, bytes, existed } (existed: it was there).
  */
-export async function clipVideo({ uri, start, end, folder, name, takenMs = null, shortSide = 720, bitrate = 2_500_000 }) {
-  return pose().clip({ uri, start, end, folder, name, shortSide, bitrate, ...(takenMs ? { takenMs } : {}) });
+export async function clipVideo({ uri, start, end, name, shortSide = 720, bitrate = 2_500_000 }) {
+  return pose().clip({ uri, start, end, name, shortSide, bitrate });
+}
+/** The clips kept by the app: [{ name, path, bytes }]. */
+export async function listClips() {
+  return (await pose().clips()).clips || [];
+}
+export async function deleteClip(name) {
+  await pose().deleteClip({ name });
 }
 
 /**

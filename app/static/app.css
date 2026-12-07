@@ -357,10 +357,7 @@ body.has-rest .toast { bottom: calc(144px + env(safe-area-inset-bottom)); }
 .vid-hold select { min-height: 36px; }
 .vid-type { display: flex; flex-wrap: nowrap; gap: 8px; align-items: center; }
 .vid-type select { min-height: 36px; flex: 1 1 auto; width: auto; min-width: 0; }
-.vid-clips { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px 10px; border: 1px solid var(--border); border-radius: var(--radius); }
-.vid-clips .switch { justify-content: space-between; width: 100%; padding: 0; color: var(--text); font-size: 1rem; }
-.vid-clips .switch.on { color: var(--text); font-weight: 600; }
-.vid-clips .switch.on .switch-track { background: var(--accent); }
+.clip-player { width: 100%; max-height: 65vh; border-radius: var(--radius); background: #000; }
 .vid-file { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding-top: 6px; border-top: 1px solid var(--border); }
 .vid-file strong { font-size: .9rem; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 

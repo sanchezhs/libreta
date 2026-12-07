@@ -25,6 +25,9 @@ export const setServerUrl = (url) => {
   try { url ? localStorage.setItem(SERVER_KEY, url.trim()) : localStorage.removeItem(SERVER_KEY); } catch {}
 };
 
+/** A URL the page can load for a file of the app's own (e.g. a clip in its folder). */
+export const fileUrl = (path) => cap?.convertFileSrc?.(path) ?? path;
+
 // ---------- notifications ----------
 // A hold that reaches its target while the screen is off or the app is in the
 // background: JS timers are paused then, so the OS has to fire the alert.

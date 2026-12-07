@@ -16,7 +16,8 @@ scripts/check-prod.sh    # the real thing: checks on a copy of the server's DB +
 
 Cada push pasa los tres en GitHub Actions; el servidor solo despliega un commit de `main` con los tests en verde. Detalles en [docs/deploy.md](docs/deploy.md).
 
-Datos en `data/libreta.db` (SQLite). Copia de seguridad: copiar ese archivo.
+Datos en `data/libreta.db` (SQLite) y los clips de aguantes y fallos en `data/clips/`
+(`app/clips.py`: el servidor los comprime a AV1 con ffmpeg). Copia de seguridad: copiar la carpeta `data/`.
 
 ## Docker
 
@@ -53,9 +54,10 @@ PWA, all in `app/static/native.js` (no-ops in the browser):
   too, which the WebView can't read), and "En directo" counts handstand holds live with
   the camera while recording the session to `Movies/Libreta` (H.264), to review a hold
   over its video later. The APK carries the model, not the browser's WASM build.
-- clips: after analysing videos, each hold and each failed try can be cut into the gallery
-  (`Movies/Libreta/Pino/Libre`, `…/Pared`, `…/Espalda`, `…/Fallos`), 720p HEVC, in hardware
-  (Media3 Transformer, `android/.../pose/Clipper.java`). The originals are not touched.
+- clips: after analysing videos, each hold and each failed try is cut into a short clip
+  (720p HEVC in hardware, no audio: Media3 Transformer, `android/.../pose/Clipper.java`)
+  in the app's own folder and uploaded; the phone's copy goes once the server has it.
+  The gallery is only read, never written.
 
 Every notification can be turned off in Ajustes → Notificaciones; the reminder is off
 by default. The rest timer (Ajustes → Descanso, off by default) works in the PWA too,

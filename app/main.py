@@ -2,6 +2,7 @@
 file puts it together and serves the PWA (static files and the service worker)."""
 import hashlib
 import json
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -9,12 +10,21 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from .api import app_update, blocks, holds, home, lab, routine, workouts
+from . import clips as clip_files
+from .api import app_update, blocks, clips, holds, home, lab, routine, workouts
 
 STATIC = Path(__file__).parent / "static"
 
-app = FastAPI(title="Libreta")
-for module in (home, routine, workouts, blocks, holds, lab, app_update):
+
+
+@asynccontextmanager
+async def lifespan(app):
+    clip_files.start_worker()   # compresses uploaded clips in the background (app/clips.py)
+    yield
+
+
+app = FastAPI(title="Libreta", lifespan=lifespan)
+for module in (home, routine, workouts, blocks, holds, clips, lab, app_update):
     app.include_router(module.router)
 
 # The Android app (mobile/) loads its files from the APK, served at https://localhost

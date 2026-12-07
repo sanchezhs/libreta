@@ -25,11 +25,6 @@ const settings = stored("libreta.live.v1", { lens: "back", zoom: { back: 1, fron
 export const liveSettings = settings.get;
 export const setLiveSettings = settings.set;
 
-/** Cut each hold and failed try of an analysed video into the gallery (off by default). */
-const clips = stored("libreta.clips.v1", { on: false });
-export const clipSettings = clips.get;
-export const setClipSettings = clips.set;
-
 /**
  * A folder typed by the user, as Android accepts it for a video: inside Movies/ or
  * DCIM/ (no permission needed there), safe names only. "Pino" → "Movies/Pino",

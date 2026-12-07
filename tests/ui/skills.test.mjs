@@ -261,37 +261,45 @@ test("Progreso: the skill's success rate, from the tries saved with each video",
 });
 
 // last: it adds a hold and tries, which the counts above don't expect
-test("with the option on, each hold and failed try is cut into the gallery", { skip: !canRun }, async () => {
+test("each hold and failed try becomes a clip on the server, and the phone's copy goes", { skip: !canRun }, async () => {
   // a 1 s try that comes down (a failure), then a 3 s hold
   const frames = video([[1, "up"], [1, "hand"], [1, "up"], [3, "hand"], [1, "up"]]).map(({ t, pts }) => ({ t, pts }));
+  // what the phone's cut gives: enough of an MP4 for the server's check
+  const mp4 = `data:video/mp4;base64,${Buffer.concat([Buffer.from("\x00\x00\x00\x18ftypisom", "latin1"), Buffer.alloc(4000)]).toString("base64")}`;
   await app.open(`#/w/${wid}`);
   await app.eval(`window.__mock.Pose = {
     pickVideos: () => ({ videos: [{ uri: "content://test/clip2", name: "clip2.mp4", lastModified: 1765000000000, size: 1 }] }),
     analyzeVideo: () => (${JSON.stringify({ width: 1080, height: 1920, duration: 7, delegate: "GPU", decoder: "test", frames })}),
     thumb: () => ({ url: "data:image/gif;base64,R0lGODlhAQABAAAAACw=" }),
-    clip: (a) => ({ uri: "content://media/" + a.name, existed: false }),
+    clip: (a) => ({ name: a.name, path: "${mp4}", bytes: 4012, existed: false }),
+    deleteClip: () => ({}),
   }; return true`);
   await app.clearCalls();
   await app.tap("Analizar vídeos");
   await app.tap("Elegir vídeos");
   await app.waitFor(`return /1 aguante/.test(document.getElementById("sheet").textContent)`);
-  assert.ok(await app.exists("Recortar en la galería"));
-  // off by default; ticking it is remembered
-  assert.equal(await app.eval(`return document.querySelector("#sheet .vid-clips [role=switch]").getAttribute("aria-checked")`), "false");
-  await app.tap("Recortar en la galería");
-  assert.equal(await app.eval(`return document.querySelector("#sheet .vid-clips [role=switch]").getAttribute("aria-checked")`), "true");
+  assert.ok(!(await app.exists("Recortar en la galería")));     // no option: always in the app
   await app.tap("Guardar 1 serie");
   await app.waitFor(`return !document.getElementById("sheet").open`);
 
-  const clips = (await app.calls("Pose")).filter((c) => c.method === "clip").map((c) => c.arg);
-  assert.equal(clips.length, 2, JSON.stringify(clips));
-  const [hold, fail] = clips;
-  const date = await app.eval(`return (await (await fetch("/api/workouts/${wid}")).json()).date`);
-  assert.equal(hold.folder, "Movies/Libreta/Pino/Libre");
-  assert.match(hold.name, new RegExp(`^${date} 2,9 s - clip2 0m03s\\.mp4$`));
-  assert.equal(fail.folder, "Movies/Libreta/Pino/Fallos");
-  assert.match(fail.name, new RegExp(`^${date} fallo - clip2 0m01s\\.mp4$`));
-  assert.ok(hold.uri === "content://test/clip2" && hold.start < 3 && hold.end > 6 && hold.end <= 7.6, JSON.stringify(hold));
-  assert.ok(fail.start >= 0 && fail.start < 1 && fail.end > 2 && fail.end <= 7, JSON.stringify(fail));
-  assert.equal(await app.eval(`return JSON.parse(localStorage.getItem("libreta.clips.v1")).on`), true);
+  const calls = await app.calls("Pose");
+  const cut = calls.filter((c) => c.method === "clip").map((c) => c.arg);
+  assert.equal(cut.length, 2, JSON.stringify(cut));
+  const [hold, fail] = cut;
+  assert.ok(/^clip2_3\.\d\.mp4$/.test(hold.name) && hold.uri === "content://test/clip2" && hold.start < 3 && hold.end > 6, JSON.stringify(hold));
+  assert.ok(/^clip2_f1\.\d\.mp4$/.test(fail.name) && fail.start >= 0 && fail.end > 2, JSON.stringify(fail));
+  assert.deepEqual(calls.filter((c) => c.method === "deleteClip").map((c) => c.arg.name), [hold.name, fail.name]);
+  assert.equal(await app.eval(`return localStorage.getItem("libreta.clips.pending.v1")`), "{}");
+
+  const { clips } = await (await fetch(`${app.base}/api/clips?skill=handstand`)).json();
+  assert.deepEqual(clips.map((c) => [c.kind, c.bytes]), [["fail", 4012], ["hold", 4012]]);
+  const h = clips.find((c) => c.kind === "hold"), f = clips.find((c) => c.kind === "fail");
+  assert.equal(h.hold_id, h.id);
+  assert.ok(f.try_start >= 1 && f.try_end <= 2.2, JSON.stringify(f));
+
+  // the hold's review plays its clip, no gallery needed
+  await app.open(`#/aguante/${encodeURIComponent(h.id)}`);
+  await app.waitFor(`return !!document.querySelector(".rv-stage video")?.getAttribute("src")`);
+  const src = await app.eval(`return document.querySelector(".rv-stage video").getAttribute("src")`);
+  assert.equal(src, `${app.base}/api/clips/${encodeURIComponent(h.id)}/video`);
 });

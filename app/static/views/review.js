@@ -1,12 +1,13 @@
-// Review one hold: its skeleton frame by frame, over the original video if you pick it
-// again from the gallery (it is never uploaded), or on its own. Live angles, the main
+// Review one hold: its skeleton frame by frame, over the hold's clip (cut by the phone
+// when it was analysed, kept by the server), over the original video if you pick it from
+// the gallery (holds analysed before there were clips), or on its own. Live angles, the main
 // angle along the hold, and the hold against your typical one. What to show comes from
 // the skill's `review` entry in ../skills.js and its detector's frameMetrics().
 import * as nav from "../core/nav.js";
 import { h } from "../core/dom.js";
 import { toast } from "../ui/overlays.js";
 import { fmtDate } from "../core/format.js";
-import { api, OfflineError } from "../data/api.js";
+import { api, mediaUrl, OfflineError } from "../data/api.js";
 import { SKILLS, skillOf, variantName } from "../features/skills/skills.js";
 import { median, trackFrames } from "../features/skills/analysis/pose.js";
 import { BONES } from "../features/skills/analysis/draw.js";
@@ -111,6 +112,11 @@ export async function renderReview(id) {
 
   // ---- the stage: video (if picked) under a canvas with the skeleton ----
   const video = h("video", { muted: true, playsinline: true, preload: "auto" });
+  // Where the video comes from: the hold's clip on the server, whose second 0 is
+  // clip.start_s of the original, or the original picked from the gallery (offset 0).
+  const clipSrc = hold.clip ? mediaUrl(`/api/clips/${enc(hold.id)}/video`) : null;
+  const videoSrc = () => clipSrc || picked.get(hold.video);
+  let vOffset = 0;
   const canvas = h("canvas", {});
   const badge = h("div", { class: "rv-badge" });
   const replay = h("button", { class: "rv-replay", hidden: true, "aria-label": "Ver de nuevo", onclick: () => again() });
@@ -123,7 +129,7 @@ export async function renderReview(id) {
   // ---- one clock for both modes: the video's, or a virtual one for the skeleton ----
   let mode = "skeleton", rate = 1, finished = false;
   const vclock = { t: start, playing: false, wall: 0 };
-  const time = () => (mode === "video" ? video.currentTime
+  const time = () => (mode === "video" ? video.currentTime + vOffset
     : vclock.playing ? Math.min(t1, vclock.t + ((performance.now() - vclock.wall) / 1000) * rate) : vclock.t);
   const playing = () => (mode === "video" ? !video.paused : vclock.playing);
   const play = () => {
@@ -140,7 +146,7 @@ export async function renderReview(id) {
   const seek = (t) => {
     t = Math.max(t0, Math.min(t1, t));
     if (finished && t < t1 - 0.05) setFinished(false);
-    if (mode === "video") video.currentTime = t; else { vclock.t = t; vclock.wall = performance.now(); }
+    if (mode === "video") video.currentTime = Math.max(0, t - vOffset); else { vclock.t = t; vclock.wall = performance.now(); }
     draw();
   };
   const again = () => { seek(Math.max(t0, start - PAD_BEFORE_REPLAY)); play(); };
@@ -279,21 +285,27 @@ export async function renderReview(id) {
   }
 
   async function setMode(m, fresh = false) {
-    if (m === "video" && !picked.has(hold.video)) { fileInput.click(); return; }
+    if (m === "video" && !videoSrc()) { fileInput.click(); return; }
     const t = time();
     pause();
     mode = m;
     sessionStorage.setItem(MODE_KEY, m);
-    if (m === "video" && (fresh || video.src !== picked.get(hold.video))) {
-      video.src = picked.get(hold.video);
+    if (m === "video" && (fresh || video.getAttribute("src") !== videoSrc())) {
+      video.src = videoSrc();
+      vOffset = clipSrc ? hold.clip.start_s : 0;
       await new Promise((ok) => { video.onloadeddata = ok; video.onerror = ok; });
       video.playbackRate = rate;
+      if (video.error) {
+        toast(clipSrc ? "No se pudo cargar el clip de este aguante" : "No se pudo abrir el vídeo");
+        mode = "skeleton";
+        m = "skeleton";
+      }
     }
     stage.classList.toggle("skeleton", m !== "video");
     for (const [k, b] of Object.entries(modeBtns)) { b.classList.toggle("on", k === m); b.setAttribute("aria-pressed", String(k === m)); }
-    changeVideo.hidden = m !== "video";
-    modeHint.textContent = m === "video" ? ""
-      : picked.has(hold.video) ? "" : "Para verlo sobre el vídeo, elige el vídeo de tu galería: no se sube, se queda en el móvil.";
+    changeVideo.hidden = m !== "video" || !!clipSrc;
+    modeHint.textContent = m === "video" || videoSrc() ? ""
+      : "Para verlo sobre el vídeo, elige el vídeo de tu galería: no se sube, se queda en el móvil.";
     modeHint.hidden = !modeHint.textContent;
     seek(t);
   }
@@ -319,7 +331,9 @@ export async function renderReview(id) {
   controls();
   // first paint once the screen is in the page
   requestAnimationFrame(() => {
-    const want = sessionStorage.getItem(MODE_KEY) === "video" && picked.has(hold.video) ? "video" : "skeleton";
+    const pref = sessionStorage.getItem(MODE_KEY);
+    // with a clip, over the video unless you chose the skeleton
+    const want = clipSrc ? (pref === "skeleton" ? "skeleton" : "video") : pref === "video" && videoSrc() ? "video" : "skeleton";
     setMode(want);
   });
   onResize = () => stage.isConnected && draw();

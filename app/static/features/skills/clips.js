@@ -1,33 +1,93 @@
-// Clips on the phone: each hold and each failed try of an analysed video, cut out as
-// a video of its own into the gallery (Movies/Libreta/<skill>/<type> and .../Fallos),
-// so the long originals can go later. Which clips: clipJobs() in logic.js. Nothing is
-// uploaded and no original is touched; a clip made before (same name) is skipped.
-import { clipVideo } from "../../platform/pose.js";
+// Clips: each hold and each failed try of an analysed video, cut by the phone into the
+// app's own folder (never the gallery: it is only read) and uploaded to the server,
+// which keeps them and compresses them (app/clips.py). Once the server has a clip, the
+// phone's copy goes. Which clips: clipJobs() in logic.js.
+//
+// A clip cut but not yet uploaded (no signal, the app closed) stays on the phone and in
+// the pending list, kept on the device; uploadPending() sends them later (each analysis,
+// and when the app starts).
+import { storedValue } from "../../core/store.js";
+import { OfflineError, upload } from "../../data/api.js";
+import { fileUrl } from "../../platform/native.js";
+import { clipVideo, deleteClip, poseAvailable } from "../../platform/pose.js";
+
+const store = storedValue("libreta.clips.pending.v1");   // id → { file, path, meta }
+const pending = {
+  get: () => store.get() || {},
+  add: (id, c) => store.set({ ...pending.get(), [id]: c }),
+  remove: (id) => { const all = pending.get(); delete all[id]; store.set(all); },
+};
+
+const query = (meta) => new URLSearchParams(Object.entries(meta).map(([k, v]) => [k, String(v)])).toString();
 
 /**
- * Cut `jobs` one after another. onProgress(done, total); aborting `signal` stops
- * before the next clip. → { made, existed, failed: [{ name, error }], stopped }
+ * Cut `jobs` one after another, then upload what is pending. onProgress(phase, done,
+ * total) with phase "cut" or "upload"; aborting `signal` stops before the next clip
+ * (what was cut stays pending). → { cut, failed: [{ id, error }], uploaded, waiting, stopped }
  */
-export async function makeClips(jobs, { onProgress, signal } = {}) {
-  const out = { made: 0, existed: 0, failed: [], stopped: false };
+export async function cutAndUpload(jobs, { onProgress, signal } = {}) {
+  const out = { cut: 0, failed: [], uploaded: 0, waiting: 0, stopped: false };
   for (const [i, job] of jobs.entries()) {
     if (signal?.aborted) { out.stopped = true; break; }
-    onProgress?.(i, jobs.length);
+    onProgress?.("cut", i, jobs.length);
     try {
-      const r = await clipVideo(job);
-      if (r.existed) out.existed++; else out.made++;
+      const r = await clipVideo({ uri: job.uri, start: job.start, end: job.end, name: job.file });
+      pending.add(job.id, { file: job.file, path: r.path, meta: job.meta });
+      out.cut++;
     } catch (e) {
-      out.failed.push({ name: job.name, error: e?.message || String(e) });
+      out.failed.push({ id: job.id, error: e?.message || String(e) });
     }
   }
-  onProgress?.(jobs.length, jobs.length);
+  if (!out.stopped) Object.assign(out, await uploadPending({ onProgress, signal }));
   return out;
 }
 
-/** "12 recortes nuevos, 3 ya estaban, 1 falló" */
-export function clipsSummary({ made, existed, failed, stopped }) {
-  const parts = [`${made === 1 ? "1 recorte nuevo" : `${made} recortes nuevos`}`];
-  if (existed) parts.push(`${existed} ya ${existed === 1 ? "estaba" : "estaban"}`);
-  if (failed.length) parts.push(`${failed.length} ${failed.length === 1 ? "falló" : "fallaron"}`);
-  return parts.join(", ") + (stopped ? " (parado)" : "");
+let running = null;
+/**
+ * Upload the clips waiting on the phone; each one the server takes (or refuses for
+ * good, e.g. its hold was deleted) leaves the phone. → { uploaded, waiting, stopped }
+ */
+export function uploadPending(opts = {}) {
+  running ||= doUpload(opts).finally(() => { running = null; });
+  return running;
+}
+
+async function doUpload({ onProgress, signal } = {}) {
+  const items = Object.entries(pending.get());
+  let uploaded = 0, stopped = false;
+  for (const [i, [id, c]] of items.entries()) {
+    if (signal?.aborted) { stopped = true; break; }
+    onProgress?.("upload", i, items.length);
+    let blob = null;
+    try {
+      const res = await fetch(fileUrl(c.path));
+      if (res.ok) blob = await res.blob();
+    } catch {}
+    if (!blob?.size) { pending.remove(id); continue; }   // its file is gone: nothing to send
+    try {
+      await upload(`/api/clips/${encodeURIComponent(id)}?${query(c.meta)}`, blob, "video/mp4");
+      uploaded++;
+    } catch (e) {
+      if (e instanceof OfflineError) break;            // no signal: all of them later
+      if (!(e.status >= 400 && e.status < 500)) continue;   // the server's trouble: this one later
+      // refused for good (its hold is gone, it isn't valid): don't keep trying
+    }
+    await deleteClip(c.file).catch(() => {});
+    pending.remove(id);
+  }
+  onProgress?.("upload", items.length, items.length);
+  return { uploaded, waiting: Object.keys(pending.get()).length, stopped };
+}
+
+/** At start-up in the app: send what an earlier session left (quietly). */
+export function initClips() {
+  if (poseAvailable() && Object.keys(pending.get()).length) uploadPending().catch(() => {});
+}
+
+/** "8 clips guardados", "… · 3 por subir (sin conexión)", "· 1 falló" */
+export function clipsSummary({ uploaded, waiting, failed, stopped }) {
+  const parts = [uploaded === 1 ? "1 clip guardado" : `${uploaded} clips guardados`];
+  if (waiting) parts.push(`${waiting} por subir`);
+  if (failed.length) parts.push(`${failed.length} ${failed.length === 1 ? "falló" : "fallaron"} (${failed[0].error})`);
+  return parts.join(" · ") + (stopped ? " (parado)" : "");
 }

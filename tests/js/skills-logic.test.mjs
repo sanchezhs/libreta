@@ -1,7 +1,7 @@
 // Run with: node --test tests/js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clipFolder, clipJobs, clipName, clipTakenMs, clipWindow, failedTries, holdNote, variantAt } from "../../app/static/features/skills/logic.js";
+import { clipFile, clipJobs, clipWindow, failId, failedTries, holdId, holdNote, variantAt } from "../../app/static/features/skills/logic.js";
 
 const past = (date, variant, jitter) => ({ date, variant, metrics: { jitter } });
 const HISTORY = [past("2026-11-20", "free", 2), past("2026-11-25", "free", 3), past("2026-12-01", "free", 2.5),
@@ -61,31 +61,25 @@ test("a clip's window: the pose track's frames for a hold, else ± 1.5 s inside 
   assert.deepEqual(clipWindow({ start: 57, end: 59.5 }), [55.5, 61]);    // duration unknown
 });
 
-test("a clip's folder and name", () => {
-  assert.equal(clipFolder("Pino", "Libre"), "Movies/Libreta/Pino/Libre");
-  assert.equal(clipFolder("Pino"), "Movies/Libreta/Pino/Fallos");
-  assert.equal(clipName("2026-12-05", "VID_1", 5.8, 32), "2026-12-05 32,0 s - VID_1 0m05s.mp4");
-  assert.equal(clipName("2026-12-05", "VID_1", 72.4), "2026-12-05 fallo - VID_1 1m12s.mp4");
-  assert.equal(clipName("2026-12-05", "a", 0, 3.84), "2026-12-05 3,8 s - a 0m00s.mp4");
+test("ids of holds and failures, and the clip's file name on the phone", () => {
+  assert.equal(holdId({ stem: "VID_1", start: 10 }), "VID_1#10.0");
+  assert.equal(failId("VID_1", 72.44), "VID_1#f72.4");
+  assert.equal(clipFile("VID_1#f72.4"), "VID_1_f72.4.mp4");
+  assert.equal(clipFile("a b#1.0"), "a_b_1.0.mp4");
 });
 
-test("when a clip was filmed: the video's file is written at its end", () => {
-  assert.equal(clipTakenMs(1_000_000, 60, 10), 950_000);
-  assert.equal(clipTakenMs(0, 60, 10), null);
-  assert.equal(clipTakenMs(1_000_000, null, 10), null);
-});
-
-test("the clips of analysed videos: kept holds by type, failed tries apart, readable videos only", () => {
-  const sk = { name: "Pino", variants: { free: { short: "Libre" }, wall_chest: { short: "Pared" } } };
+test("the clips of analysed videos: kept holds and failed tries, readable videos only", () => {
   const videos = [
-    { file: { uri: "content://v/1", lastModified: 100_000 }, stem: "VID_1", duration: 60,
+    { file: { uri: "content://v/1" }, stem: "VID_1", duration: 60,
       holds: [{ start: 10, end: 20, seconds: 9.5, variant: "free" }, { start: 30, end: 34, seconds: 3.9, variant: "wall_chest", keep: false }],
       tries: [{ start: 2, end: 3 }, { start: 9, end: 21 }, { start: 29.5, end: 35 }] },
     { file: { name: "En directo" }, stem: "live", duration: 30, holds: [{ start: 1, end: 5, seconds: 4, variant: "free" }], tries: [] },
     { file: { uri: "content://v/2" }, stem: "VID_2", error: "HEVC", holds: [], tries: [] },
   ];
-  assert.deepEqual(clipJobs(videos, sk, "2026-12-05"), [
-    { uri: "content://v/1", start: 8.5, end: 21.5, folder: "Movies/Libreta/Pino/Libre", name: "2026-12-05 9,5 s - VID_1 0m10s.mp4", takenMs: 48_500 },
-    { uri: "content://v/1", start: 0.5, end: 4.5, folder: "Movies/Libreta/Pino/Fallos", name: "2026-12-05 fallo - VID_1 0m02s.mp4", takenMs: 40_500 },
+  assert.deepEqual(clipJobs(videos, { skill: "handstand", date: "2026-12-05", workoutId: "w1" }), [
+    { id: "VID_1#10.0", file: "VID_1_10.0.mp4", uri: "content://v/1", start: 8.5, end: 21.5,
+      meta: { kind: "hold", skill: "handstand", video: "VID_1", date: "2026-12-05", start: 8.5, end: 21.5 } },
+    { id: "VID_1#f2.0", file: "VID_1_f2.0.mp4", uri: "content://v/1", start: 0.5, end: 4.5,
+      meta: { kind: "fail", skill: "handstand", video: "VID_1", date: "2026-12-05", start: 0.5, end: 4.5, try_start: 2, try_end: 3, workout_id: "w1" } },
   ]);
 });
