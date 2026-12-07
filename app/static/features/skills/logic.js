@@ -77,3 +77,69 @@ export function skillSummary(skill, holds, attempts, today) {
     bests: mondays.map((m) => (byWeek.has(m) ? Math.max(...byWeek.get(m)) : null)),
   };
 }
+
+// ---------- clips (a hold or a failed try as a video of its own, on the phone) ----------
+
+export const CLIP_PAD = 1.5;          // seconds before and after, as the pose track keeps
+export const CLIPS_FOLDER = "Movies/Libreta";
+export const FAILS_FOLDER = "Fallos";
+
+/** The tries [{ start, end }] that became no hold: none of `holds` overlaps them. */
+export function failedTries(tries, holds) {
+  return tries.filter((t) => !holds.some((hd) => hd.start < t.end && hd.end > t.start));
+}
+
+/**
+ * The part of the video to cut, [start, end] seconds. A hold with a pose track gets
+ * exactly the track's frames, so the clip's second 0 is the track's t0 and the
+ * skeleton lines up with it; anything else, its own span ± CLIP_PAD, inside the video.
+ */
+export function clipWindow(item, duration = null) {
+  const tr = item.pose;
+  if (tr?.f?.length) return [tr.t0, tr.t0 + tr.f.length / tr.fps];
+  const end = item.end + CLIP_PAD;
+  return [Math.max(0, item.start - CLIP_PAD), duration ? Math.min(duration, end) : end];
+}
+
+/** Where a clip goes: "Movies/Libreta/Pino/Libre", or ".../Pino/Fallos" for a failed try. */
+export const clipFolder = (skillName, variantShort = null) => `${CLIPS_FOLDER}/${skillName}/${variantShort || FAILS_FOLDER}`;
+
+const tenths = (s) => (Math.round(s * 10) / 10).toFixed(1).replace(".", ",");
+/**
+ * The clip's file name: the date, the hold's seconds (or "fallo"), then the video and
+ * the second it starts in it, so cutting the same video again finds the clip made before.
+ * "2026-12-05 32,0 s - VID_1 0m05s.mp4", "2026-12-05 fallo - VID_1 1m12s.mp4"
+ */
+export function clipName(date, stem, start, seconds = null) {
+  const at = `${Math.floor(start / 60)}m${String(Math.floor(start % 60)).padStart(2, "0")}s`;
+  return `${date} ${seconds == null ? "fallo" : `${tenths(seconds)} s`} - ${stem} ${at}.mp4`;
+}
+
+/**
+ * When the clip was filmed (ms), for the gallery's order: the video's file is
+ * written when it ends, so its start is lastModified − duration. null if unknown.
+ */
+export function clipTakenMs(lastModified, duration, start) {
+  if (!lastModified || !duration) return null;
+  return Math.round(lastModified - (duration - start) * 1000);
+}
+
+/**
+ * The clips to cut from analysed videos: every hold kept (in its variant's folder) and
+ * every failed try (in Fallos). Only videos the phone can read again (with a uri).
+ * videos: [{ file: { uri, lastModified }, stem, duration, holds, tries: [{ start, end }] }]
+ * sk: the skill ({ name, variants }); date: the workout's YYYY-MM-DD.
+ * → [{ uri, start, end, folder, name, takenMs }]
+ */
+export function clipJobs(videos, sk, date) {
+  const job = (v, item, folder, seconds) => {
+    const [start, end] = clipWindow(item, v.duration);
+    return { uri: v.file.uri, start, end, folder, name: clipName(date, v.stem, item.start, seconds),
+      takenMs: clipTakenMs(v.file.lastModified, v.duration, start) };
+  };
+  return videos.filter((v) => v.file?.uri && !v.error).flatMap((v) => [
+    ...v.holds.filter((hd) => hd.keep !== false)
+      .map((hd) => job(v, hd, clipFolder(sk.name, sk.variants[hd.variant]?.short), hd.seconds)),
+    ...failedTries(v.tries || [], v.holds).map((t) => job(v, t, clipFolder(sk.name), null)),
+  ]);
+}

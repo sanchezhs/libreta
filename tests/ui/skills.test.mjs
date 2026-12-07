@@ -259,3 +259,38 @@ test("Progreso: the skill's success rate, from the tries saved with each video",
   // the file (1 of 1), the two live videos (2 of 2 each) and this one (0 of 4)
   assert.deepEqual(tile, ["Éxito", "56 %", "5 de 9 intentos"]);
 });
+
+// last: it adds a hold and tries, which the counts above don't expect
+test("with the option on, each hold and failed try is cut into the gallery", { skip: !canRun }, async () => {
+  // a 1 s try that comes down (a failure), then a 3 s hold
+  const frames = video([[1, "up"], [1, "hand"], [1, "up"], [3, "hand"], [1, "up"]]).map(({ t, pts }) => ({ t, pts }));
+  await app.open(`#/w/${wid}`);
+  await app.eval(`window.__mock.Pose = {
+    pickVideos: () => ({ videos: [{ uri: "content://test/clip2", name: "clip2.mp4", lastModified: 1765000000000, size: 1 }] }),
+    analyzeVideo: () => (${JSON.stringify({ width: 1080, height: 1920, duration: 7, delegate: "GPU", decoder: "test", frames })}),
+    thumb: () => ({ url: "data:image/gif;base64,R0lGODlhAQABAAAAACw=" }),
+    clip: (a) => ({ uri: "content://media/" + a.name, existed: false }),
+  }; return true`);
+  await app.clearCalls();
+  await app.tap("Analizar vídeos");
+  await app.tap("Elegir vídeos");
+  await app.waitFor(`return /1 aguante/.test(document.getElementById("sheet").textContent)`);
+  assert.ok(await app.exists("Recortar en la galería"));
+  // off by default; ticking it is remembered
+  await app.eval(`const b = [...document.querySelectorAll("#sheet input[type=checkbox]")].at(-1);
+    if (b.checked) throw new Error("on by default"); b.click(); return true`);
+  await app.tap("Guardar 1 serie");
+  await app.waitFor(`return !document.getElementById("sheet").open`);
+
+  const clips = (await app.calls("Pose")).filter((c) => c.method === "clip").map((c) => c.arg);
+  assert.equal(clips.length, 2, JSON.stringify(clips));
+  const [hold, fail] = clips;
+  const date = await app.eval(`return (await (await fetch("/api/workouts/${wid}")).json()).date`);
+  assert.equal(hold.folder, "Movies/Libreta/Pino/Libre");
+  assert.match(hold.name, new RegExp(`^${date} 2,9 s - clip2 0m03s\\.mp4$`));
+  assert.equal(fail.folder, "Movies/Libreta/Pino/Fallos");
+  assert.match(fail.name, new RegExp(`^${date} fallo - clip2 0m01s\\.mp4$`));
+  assert.ok(hold.uri === "content://test/clip2" && hold.start < 3 && hold.end > 6 && hold.end <= 7.6, JSON.stringify(hold));
+  assert.ok(fail.start >= 0 && fail.start < 1 && fail.end > 2 && fail.end <= 7, JSON.stringify(fail));
+  assert.equal(await app.eval(`return JSON.parse(localStorage.getItem("libreta.clips.v1")).on`), true);
+});

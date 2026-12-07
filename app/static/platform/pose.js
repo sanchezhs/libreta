@@ -42,6 +42,16 @@ export async function videoThumb(uri, t, size = 160) {
 }
 
 /**
+ * Seconds [start, end] of a video as a clip of its own in the gallery: folder/name
+ * (e.g. "Movies/Libreta/Pino/Libre", "… .mp4"), short side scaled to `shortSide`,
+ * re-encoded at `bitrate`. takenMs: when it was filmed, for the gallery's order.
+ * → { uri, existed } (existed: a clip with that name was there, left as it was).
+ */
+export async function clipVideo({ uri, start, end, folder, name, takenMs = null, shortSide = 720, bitrate = 2_500_000 }) {
+  return pose().clip({ uri, start, end, folder, name, shortSide, bitrate, ...(takenMs ? { takenMs } : {}) });
+}
+
+/**
  * The camera, live, under the page (which must let it show through: see
  * html.live-on in app.css). onPose({ t, w, h, pts, rec, mirrored }) for each frame;
  * onStopped({ video? }) if the app goes to the background (the video is finished).

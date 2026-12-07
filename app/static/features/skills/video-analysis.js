@@ -3,6 +3,8 @@
 // browser, see analysis/engine.js) and never uploaded. Each hold the
 // detector finds becomes a set of the exercise (seconds) and a skill hold with its
 // angles (Progress → skill card). Analysing the same video again updates, not duplicates.
+// With "Recortar en la galería" ticked (app only, off by default), saving also cuts each
+// hold and each failed try into Movies/Libreta/<skill>/<type> (clips.js).
 import * as nav from "../../core/nav.js";
 import { h } from "../../core/dom.js";
 import { sheet, toast } from "../../ui/overlays.js";
@@ -12,6 +14,9 @@ import { SKILLS, fmt, variantName } from "./skills.js";
 import { makeTrack } from "./analysis/pose.js";
 import { saveHolds } from "./save-holds.js";
 import { chooseVideos, nativePose, openVideo } from "./analysis/engine.js";
+import { clipJobs } from "./logic.js";
+import { clipSettings, setClipSettings } from "./settings.js";
+import { clipsSummary, makeClips } from "./clips.js";
 
 export const stemOf = (name) => name.replace(/\.[^.]+$/, "").replace(/[^\w.-]+/g, "_").slice(0, 80);
 /** "7 intentos, 2 aguantes" */
@@ -58,7 +63,7 @@ function keepScreenOn() {
  */
 export function openVideoAnalysis(w, ex, { prepared = null } = {}) {
   const body = h("div", { class: "stack", style: "gap:12px" });
-  let ctl = null, vid = null;
+  let ctl = null, vid = null, clipBox = null;
   const close = sheet(() => [h("h2", {}, ex.name), body], { label: `Analizar vídeo: ${ex.name}` });
   close.closed.then(() => { ctl?.abort(); vid?.close(); });
   // A tap outside must not throw away an analysis in progress or its results.
@@ -133,7 +138,9 @@ export function openVideoAnalysis(w, ex, { prepared = null } = {}) {
             },
           });
           v.holds = detector.detectHolds(frames);
-          v.attempts = detector.attempts?.(frames).length ?? null;   // tries, held or not
+          v.tries = detector.attempts?.(frames) ?? null;   // tries, held or not: [{ start, end }]
+          v.attempts = v.tries?.length ?? null;
+          v.duration = vid.duration;
           // the type of each hold: the exercise's if it has one, else what the hold looks like
           const auto = ex.skill_variant ? null : detector.classify?.(v.holds);
           v.holds.forEach((hd, k) => { hd.variant = ex.skill_variant || auto?.[k] || SKILLS[ex.skill].main; hd.auto = !!auto; });
@@ -151,6 +158,33 @@ export function openVideoAnalysis(w, ex, { prepared = null } = {}) {
       return;
     } finally { awake.release(); }
     results(videos);
+  };
+
+  // ---- the clips: each hold and failed try as a video of its own in the gallery ----
+  // Only in the app (it reads the video again by its uri); remembered for next time.
+  const clipOption = (videos) => {
+    clipBox = null;
+    if (!nativePose() || !videos.some((v) => v.file?.uri && !v.error)) return null;
+    clipBox = h("input", { type: "checkbox", checked: clipSettings().on, onchange: () => setClipSettings({ on: clipBox.checked }) });
+    return h("label", { class: "row small", style: "gap:8px;align-items:flex-start" }, clipBox,
+      h("span", {}, `Recortar en la galería cada aguante y cada fallo (Movies/Libreta/${SKILLS[ex.skill].name}). El vídeo original no se toca.`));
+  };
+  /** Cut the clips after saving, with a progress bar; resolves with the summary text or null. */
+  const cutClips = async (videos) => {
+    if (!clipBox?.checked) return null;
+    const jobs = clipJobs(videos, SKILLS[ex.skill], w.date);
+    if (!jobs.length) return null;
+    const bar = h("progress", { max: 1, value: 0, class: "vid-progress" });
+    const label = h("div", { class: "muted small" }, "");
+    ctl = new AbortController();
+    show(h("strong", {}, "Recortando en la galería"), bar, label,
+      h("button", { class: "block", onclick: () => ctl.abort() }, "Parar"));
+    const awake = keepScreenOn();
+    try {
+      const r = await makeClips(jobs, { signal: ctl.signal, onProgress: (i, n) => { bar.value = i / n; label.textContent = `${i} de ${n}`; } });
+      if (r.failed.length) console.warn("clips that failed", r.failed);
+      return clipsSummary(r) + (r.failed.length ? ` (${r.failed[0].error})` : "");
+    } finally { awake.release(); }
   };
 
   // ---- step 3: review and save ----
@@ -204,11 +238,13 @@ export function openVideoAnalysis(w, ex, { prepared = null } = {}) {
         e.target.disabled = true;
         try { await saveHolds(w, ex, [], videos); }
         catch (err) { e.target.disabled = false; toast(err instanceof OfflineError ? "Sin conexión: guardar necesita internet." : err.message); return; }
-        toast(`${tries(totalTries, 0)} guardados`);
+        const clips = await cutClips(videos);
+        toast(`${tries(totalTries, 0)} guardados${clips ? ` · ${clips}` : ""}`);
         await close();
       } }, `Guardar ${totalTries === 1 ? "el intento" : `los ${totalTries} intentos`}`) : null;
       show(...sections,
         totalTries ? h("p", { style: "margin:0" }, tries(totalTries, 0)) : null,
+        totalTries ? clipOption(videos) : null,
         keepTries,
         h("p", { class: "muted small", style: "margin:0" }, `Un aguante cuenta desde ~1,5 s con las piernas juntas arriba. ${sk.filming}`),
         h("button", { class: "block", onclick: pick }, "Probar con otros vídeos"));
@@ -219,6 +255,7 @@ export function openVideoAnalysis(w, ex, { prepared = null } = {}) {
       h("p", { class: "muted small", style: "margin:0" }, "Desmarca los que no quieras guardar (por ejemplo, un intento que no cuenta).",
         holds.some((hd) => hd.auto) ? " El tipo (libre, pared…) se ha detectado solo: revísalo." : ""),
       ...sections,
+      clipOption(videos),
       h("div", { class: "dlg-actions" }, h("button", { onclick: () => close() }, "Cancelar"), saveBtn));
   };
 
@@ -231,7 +268,8 @@ export function openVideoAnalysis(w, ex, { prepared = null } = {}) {
       toast(e instanceof OfflineError ? "Sin conexión: guardar el análisis necesita internet." : e.message);
       return;
     }
-    toast(`${keep.length === 1 ? "1 serie guardada" : `${keep.length} series guardadas`} desde ${new Set(keep.map((hd) => hd.stem)).size > 1 ? "los vídeos" : "el vídeo"}`);
+    const clips = await cutClips(videos);
+    toast(`${keep.length === 1 ? "1 serie guardada" : `${keep.length} series guardadas`} desde ${new Set(keep.map((hd) => hd.stem)).size > 1 ? "los vídeos" : "el vídeo"}${clips ? ` · ${clips}` : ""}`);
     await close();
     nav.refresh();
   };

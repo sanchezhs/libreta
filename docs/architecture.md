@@ -48,7 +48,8 @@ features/workout/sets/
 Today's features: `workout` (everything that only the workout screen uses, one
 subfolder per part: `sets` (copying, "3×10 60", steppers), `records` (↑/↓, new best),
 `session` (elapsed time, current exercise, "hecho"), `rest`, `stopwatch`), `reminder`,
-`skills` (holds from video files and from the live camera), `blocks` (training blocks:
+`skills` (holds from video files and from the live camera; optionally each hold and
+failed try cut into the gallery, `clips.js`), `blocks` (training blocks:
 Inicio card, editor), `update`. The parts of `workout` are one feature, so they may
 import each other; the screen itself stays in `views/workout/`, because it also wires
 in skills and blocks. Generic pieces they use: `ui/numpad.js`, `ui/overlays.js`,

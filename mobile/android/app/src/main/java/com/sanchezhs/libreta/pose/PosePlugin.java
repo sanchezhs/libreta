@@ -37,6 +37,9 @@ import java.util.concurrent.Executors;
  *   analyzeVideo({ uri, fps })      → { width, height, duration, delegate, frames: [{ t, pts }] }
  *                                     with "progress" events { fraction }; cancel() stops it
  *   thumb({ uri, t, size })         → { url } (a JPEG data URL)
+ *   clip({ uri, start, end, folder, name, shortSide?, bitrate?, takenMs? })
+ *                                   → { uri, existed }: [start, end] s of the video as a clip
+ *                                     of its own in folder/name (Clipper); existed: it was there
  * Live (LiveSession): the camera under the page, landmarks as "pose" events
  *   { t, w, h, pts, rec, mirrored }.
  *   startLive({ lens: "back" | "front", zoom? }) → { min, max, zoom } when the preview runs
@@ -156,6 +159,27 @@ public class PosePlugin extends Plugin {
                 call.reject(e.getMessage() != null ? e.getMessage() : e.toString());
             }
         }).start();
+    }
+
+    @PluginMethod
+    public void clip(PluginCall call) {
+        String uri = call.getString("uri");
+        Double start = call.getDouble("start"), end = call.getDouble("end");
+        String folder = call.getString("folder"), name = call.getString("name");
+        if (uri == null || start == null || end == null || end <= start) { call.reject("Falta el vídeo o el tramo"); return; }
+        // a folder of the gallery and a plain file name (the page builds them; this keeps it so)
+        if (folder == null || !folder.matches("(Movies|DCIM)(/[^/]+)+")) { call.reject("Carpeta no válida"); return; }
+        if (name == null || !name.matches("[^/\\\\]+\\.mp4")) { call.reject("Nombre no válido"); return; }
+        long taken = call.getLong("takenMs", 0L);
+        Clipper.clip(getContext(), Uri.parse(uri), start, end, folder, name,
+            call.getInt("shortSide", 720), call.getInt("bitrate", 2_500_000), taken,
+            (out, existed, err) -> {
+                if (err != null) { call.reject(err, "CLIP"); return; }
+                JSObject res = new JSObject();
+                res.put("uri", out);
+                res.put("existed", existed);
+                call.resolve(res);
+            });
     }
 
     // ---------- live ----------
