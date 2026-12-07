@@ -128,3 +128,21 @@ export function clipJobs(videos, { skill, date, workoutId = null }) {
   ]);
 }
 const round3 = (x) => Math.round(x * 1000) / 1000;
+
+// ---------- playing a hold back (features/skills/player/) ----------
+// Players work in "hold time" τ: seconds from the moment the hold starts. Two holds
+// played together then enter the position at the same moment, whatever their videos.
+
+/**
+ * A hold's span in hold time, from its pose track (t0, fps, frames) and its start/end
+ * in the video: { start, end } in video seconds, { from, to } the track's first and last
+ * frame in τ (from < 0: the entry), length the hold itself.
+ */
+export function holdSpan(hold) {
+  const tr = hold.pose, last = tr.t0 + (tr.f.length - 1) / tr.fps;
+  const start = hold.start_s ?? tr.t0, end = hold.end_s ?? last;
+  return { start, end, from: tr.t0 - start, to: last - start, length: end - start };
+}
+
+/** Where τ falls in the hold's clip, whose second 0 is clip.start_s of the video. */
+export const clipTime = (hold, tau) => tau + (hold.start_s ?? hold.pose.t0) - hold.clip.start_s;

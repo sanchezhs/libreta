@@ -83,3 +83,17 @@ test("the clips of analysed videos: kept holds and failed tries, readable videos
       meta: { kind: "fail", skill: "handstand", video: "VID_1", date: "2026-12-05", start: 0.5, end: 4.5, try_start: 2, try_end: 3, workout_id: "w1" } },
   ]);
 });
+
+import { clipTime, holdSpan } from "../../app/static/features/skills/logic.js";
+
+test("hold time: 0 is the start of the hold, whatever its video or clip", () => {
+  // a track from 15.8 s at 10 fps, 132 frames; the hold 17.3 → 27.5; the clip cut at the track
+  const hold = { start_s: 17.3, end_s: 27.5, pose: { t0: 15.8, fps: 10, f: new Array(132) }, clip: { start_s: 15.8 } };
+  const span = holdSpan(hold);
+  assert.equal(span.start, 17.3);
+  assert.ok(Math.abs(span.from + 1.5) < 1e-9 && Math.abs(span.to - 11.6) < 1e-9 && Math.abs(span.length - 10.2) < 1e-9, JSON.stringify(span));
+  assert.ok(Math.abs(clipTime(hold, 0) - 1.5) < 1e-9);          // the hold starts 1.5 s into its clip
+  assert.ok(Math.abs(clipTime(hold, span.from)) < 1e-9);        // the track's first frame is the clip's first
+  // no start saved (older rows): the track's start stands in
+  assert.deepEqual(holdSpan({ pose: { t0: 2, fps: 10, f: new Array(11) } }), { start: 2, end: 3, from: 0, to: 1, length: 1 });
+});
