@@ -69,8 +69,9 @@ async function doUpload({ onProgress, signal } = {}) {
       uploaded++;
     } catch (e) {
       if (e instanceof OfflineError) break;            // no signal: all of them later
-      if (!(e.status >= 400 && e.status < 500)) continue;   // the server's trouble: this one later
-      // refused for good (its hold is gone, it isn't valid): don't keep trying
+      // refused for good: its hold is gone (409), too big (413), not valid (422). Anything
+      // else (a server without /api/clips yet, a hiccup) may work later: keep it.
+      if (![409, 413, 422].includes(e.status)) continue;
     }
     await deleteClip(c.file).catch(() => {});
     pending.remove(id);
