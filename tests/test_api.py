@@ -43,8 +43,9 @@ def test_deload_workout_gets_suggestion(client):
     client.post("/api/sync", json={"ops": [put("a", w1, fondos, 1, 8, 60, 0), put("b", w1, fondos, 1, 8, 45, 1),
                                             put("c", w1, fondos, 1, 8, 45, 2)]})
     client.patch(f"/api/workouts/{w1}", json={"status": "done"})
-    client.put("/api/deload/2026-11-09?today=2026-11-09", json={"on": True})
     w2 = client.post("/api/workouts", json={"date": "2026-11-11", "routine_day_id": day}).json()["id"]
+    assert not client.get(f"/api/workouts/{w2}").json()["is_deload"]          # no block: none planned
+    client.patch(f"/api/workouts/{w2}", json={"is_deload": True})                # the switch in the workout
     w = client.get(f"/api/workouts/{w2}").json()
     assert w["is_deload"]
     assert w["exercises"][0]["suggestion"]["sets"] == [{"reps": 8, "seconds": None, "weight_kg": 60}, {"reps": 8, "seconds": None, "weight_kg": 45}]
@@ -107,7 +108,7 @@ def test_plan_has_last_session_and_deload_suggestion(client):
     ex = p["days"][0]["exercises"][0]
     assert ex["last"]["sets"] == [{"reps": 8, "seconds": None, "weight_kg": 60}, {"reps": 8, "seconds": None, "weight_kg": 45}]
     assert ex["suggestion"] is None and not p["is_deload"]
-    client.put("/api/deload/2026-11-09?today=2026-11-09", json={"on": True})
+    client.post("/api/blocks?today=2026-11-06", json=block_body(start_date="2026-11-02", weeks=2))   # its deload: Nov 9
     p = client.get("/api/plan?today=2026-11-10").json()
     assert p["is_deload"]
     assert p["days"][0]["exercises"][0]["suggestion"]["sets"] == [{"reps": 8, "seconds": None, "weight_kg": 60}]
@@ -188,8 +189,8 @@ def test_timed_deload_keeps_longest_holds(client):
     w1 = client.post("/api/workouts", json={"date": "2026-11-04", "routine_day_id": day}).json()["id"]
     client.post("/api/sync", json={"ops": [tput("a", w1, plank, 1, 40), tput("b", w1, plank, 2, 52, pos=1),
                                             tput("c", w1, plank, 3, 35, pos=2), tput("d", w1, plank, 4, 30, pos=3)]})
-    client.put("/api/deload/2026-11-09?today=2026-11-09", json={"on": True})
     w2 = client.post("/api/workouts", json={"date": "2026-11-11", "routine_day_id": day}).json()["id"]
+    client.patch(f"/api/workouts/{w2}", json={"is_deload": True})
     sug = client.get(f"/api/workouts/{w2}").json()["exercises"][0]["suggestion"]["sets"]
     assert [x["seconds"] for x in sug] == [40, 52]
 
@@ -530,7 +531,6 @@ def test_block_crud_and_home(client):
 def test_block_change_updates_this_weeks_workouts_only(client):
     day = setup_day(client)
     fondos = client.get("/api/routine").json()["days"][0]["exercises"][0]["id"]
-    client.put("/api/settings", json={"deload_every_weeks": 0})
     past = client.post("/api/workouts", json={"date": "2026-11-25", "routine_day_id": day}).json()["id"]
     client.post("/api/sync", json={"ops": [put("p", past, fondos, 1, 8, 60)]})   # an empty one would be discarded
     now_w = client.post("/api/workouts", json={"date": "2026-12-08", "routine_day_id": day}).json()["id"]
@@ -543,7 +543,6 @@ def test_block_change_updates_this_weeks_workouts_only(client):
 def test_block_deload_uses_its_factors(client):
     day = setup_day(client)
     fondos = client.get("/api/routine").json()["days"][0]["exercises"][0]["id"]
-    client.put("/api/settings", json={"deload_every_weeks": 0})   # only the block plans deloads
     client.post("/api/sync", json={"ops": [
         {"op": "start", "id": "w1", "ts": 1, "data": {"date": "2026-12-02", "routine_day_id": day}},
         put("a", "w1", fondos, 2, 10, 50, 0), put("b", "w1", fondos, 2, 10, 50, 1)]})
@@ -556,7 +555,6 @@ def test_block_deload_uses_its_factors(client):
 def test_block_detail_review_and_home(client):
     day = setup_day(client)
     fondos = client.get("/api/routine").json()["days"][0]["exercises"][0]["id"]
-    client.put("/api/settings", json={"deload_every_weeks": 0})
     for i, (d, kg) in enumerate((("2026-11-25", 40), ("2026-12-02", 50))):
         client.post("/api/sync", json={"ops": [{"op": "start", "id": f"w{i}", "ts": 1, "data": {"date": d, "routine_day_id": day}},
                                                put(f"s{i}", f"w{i}", fondos, 2, 10, kg)]})
@@ -610,7 +608,6 @@ def test_progress_has_blocks_for_the_charts(client):
 def test_workout_shows_block_range_and_next_weight(client):
     day = setup_day(client)   # Torso: Fondos, Press banca (target 3, no reps)
     ids = {e["name"]: e["id"] for e in client.get("/api/routine").json()["days"][0]["exercises"]}
-    client.put("/api/settings", json={"deload_every_weeks": 0})
     client.post("/api/sync", json={"ops": [
         {"op": "start", "id": "w1", "ts": 1, "data": {"date": "2026-12-02", "routine_day_id": day}},
         put("a", "w1", ids["Fondos"], 2, 10, 50, 0), put("b", "w1", ids["Fondos"], 2, 10, 50, 1),
@@ -641,7 +638,6 @@ def test_routine_target_reps_suggest_without_blocks(client):
                                                "exercises": [{"name": "Sentadilla", "target_sets": 3, "target_reps": "8-10"}]})
     day = r.json()["id"]
     sq = client.get("/api/routine").json()["days"][0]["exercises"][0]["id"]
-    client.put("/api/settings", json={"deload_every_weeks": 0})
     client.post("/api/sync", json={"ops": [{"op": "start", "id": "w1", "ts": 1, "data": {"date": "2026-12-03", "routine_day_id": day}},
                                            put("a", "w1", sq, 2, 10, 80, 0)]})
     e = client.get("/api/plan?today=2026-12-10").json()["days"][0]["exercises"][0]

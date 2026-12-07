@@ -191,3 +191,18 @@ export function fmtProgress(p) {
   }
   return { up: false, text: `Mantén ${kg(p.weight_kg)} y busca ${p.reps} reps`, detail: `${was} (rango ${range}). Al llegar a ${p.range[1]}, sube.` };
 }
+
+/** Where training stands, for Ajustes: the current block and its deload, the next one,
+ *  or none (then no deload is planned). { title, detail } */
+export function trainingNow(blocks, today) {
+  const g = groupBlocks(blocks || [], today);
+  const deload = (b) => (b.deload_last ? `descarga ${fmtRange(deloadStart(b.start_date, b.weeks), endOf(b.start_date, b.weeks))}` : "sin descarga");
+  if (g.current) {
+    return { title: `${g.current.name} · ${blockState(g.current, today).toLowerCase()}`, detail: deload(g.current) };
+  }
+  if (g.upcoming.length) {
+    const b = g.upcoming[0];
+    return { title: `Sin bloque ahora · ${b.name} empieza el ${fmtDayMonth(b.start_date)}`, detail: "Hasta entonces, sin descargas programadas" };
+  }
+  return { title: "Sin bloque", detail: "Sin descargas programadas" };
+}

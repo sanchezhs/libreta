@@ -18,7 +18,6 @@ class DeloadIn(BaseModel):
 
 
 class SettingsIn(BaseModel):
-    deload_every_weeks: int | None = Field(default=None, ge=0, le=26)
     deload_sets_factor: float | None = Field(default=None, gt=0, le=1)
     deload_load_factor: float | None = Field(default=None, gt=0, le=1)
     deload_rir: str | None = Field(default=None, max_length=10)
@@ -37,9 +36,8 @@ def home(request: Request, conn=Depends(get_conn)):
         "deload": {
             "this_week": logic.is_deload_week(logic.week_start(today), settings),
             "weeks_until": logic.weeks_until_deload(today, settings),
-            "every": settings["deload_every_weeks"],
-            # deloads are planned (by blocks or the cycle): Inicio shows the next one
-            "planned": settings["deload_every_weeks"] >= 2 or bool(settings["blocks"]),
+            # deloads come with the blocks: with none, Inicio says nothing about them
+            "planned": bool(settings["blocks"]),
         },
         "block": logic.block_status(conn, today, settings),
         "progression": logic.progression(conn, today),

@@ -1,5 +1,6 @@
-// Ajustes (gear in the top bar, or the bottom of Rutina): theme, rest between sets,
-// deload weeks and, in the Android app, notifications and the server's address.
+// Ajustes (gear in the top bar, or the bottom of Rutina): theme, entering sets and the
+// weight step, rest between sets, training blocks (which bring the deloads) and, in the
+// Android app, notifications and the server's address.
 // Rest, notifications and server are kept on this device; the rest, on the server.
 import { h } from "../core/dom.js";
 import { toast } from "../ui/overlays.js";
@@ -10,7 +11,8 @@ import { newerApp } from "../features/update/update.js";
 import { REST_CHOICES, restSettings, setRestSettings } from "../features/rest/rest.js";
 import { reminderSettings, setReminderSettings } from "../features/reminder/reminder.js";
 import { setTimerNotify, timerNotify } from "../features/stopwatch/stopwatch.js";
-import { fmtDur } from "../core/format.js";
+import { fmtDur, todayISO } from "../core/format.js";
+import { trainingNow } from "../features/blocks/logic.js";
 import { setEntrySettings, setSetEntrySettings } from "../features/sets/settings.js";
 import { hapticSettings, setHapticSettings } from "../platform/haptics.js";
 import { FOLDERS, LENSES, QUALITIES, liveSettings, setLiveSettings, videoFolder } from "../features/skills/settings.js";
@@ -30,7 +32,7 @@ function entryCard() {
   return h("section", { class: "card" },
     intro("Apuntar series", "Se guarda en este dispositivo."),
     check("Teclado numérico de la app", setEntrySettings().pad, (on) => { setSetEntrySettings({ pad: on }); toast("Guardado"); },
-      "Grande, con − y + (los kilos van de lo que digas en Descargas). Si no, el teclado del móvil."),
+      "Grande, con − y + (los kilos, de lo que digas en Pesos). Si no, el teclado del móvil."),
     check("Vibrar al tocar", hapticSettings().on, (on) => { setHapticSettings({ on }); toast("Guardado"); },
       "Al añadir, borrar o deshacer una serie, y al superar la última vez."));
 }
@@ -159,7 +161,9 @@ function versionRow() {
 
 export async function renderSettings() {
   // Settings need the server; in the app a failure still shows the server's address.
-  const s = await api("/api/settings", { today: true }).catch((e) => { if (isNative) return null; throw e; });
+  const [s, blocks] = await Promise.all([
+    api("/api/settings", { today: true }).catch((e) => { if (isNative) return null; throw e; }),
+    api("/api/blocks").then((r) => r.blocks, () => null)]);
   const sel = (label, key, options, value, hint) => {
     const el = h("select", {}, options.map(([v, t]) => h("option", { value: v, selected: String(v) === String(value) }, t)));
     el.addEventListener("change", async () => {
@@ -185,26 +189,25 @@ export async function renderSettings() {
         h("h2", {}, "Tema"),
         h("p", { class: "muted small", style: "margin:4px 0 0" }, "Automático sigue el modo claro u oscuro del móvil. Se guarda en este dispositivo.")),
       themeSeg),
+    // Deloads come with the blocks: a block ends in its deload week; with no block, none
+    // is planned (a single workout can still be marked a deload with its switch).
+    blocks && blocksCard(blocks),
     entryCard(),
+    s && h("section", { class: "card" },
+      intro("Pesos", "Lo que suman − y + al apuntar, y a lo que se redondean los pesos que sugiere la app (subir peso, descargas)."),
+      sel("Saltos de peso", "weight_step",
+        [[1, "1 kg"], [1.25, "1,25 kg"], [2.5, "2,5 kg"], [5, "5 kg"]], s.weight_step)),
     restCard(),
     isNative ? notificationsCard() : null,
     isNative ? liveVideoCard() : null,
     isNative ? serverCard() : null,
-    s && h("section", { class: "card" },
-      h("div", {},
-        h("h2", {}, "Descargas"),
-        h("p", { class: "muted small", style: "margin:4px 0 0" },
-          "Una semana de descarga reduce el volumen para recuperar. Lo habitual: menos series con el mismo peso, lejos del fallo. Puedes adelantarla o posponerla desde Inicio.")),
-      h("a", { class: "btn block", href: "#/bloques" }, "Bloques de entrenamiento ›"),
-      h("p", { class: "muted small", style: "margin:0" }, "Durante un bloque, la descarga es la que diga el bloque. Fuera de los bloques, esta:"),
-      sel("Frecuencia", "deload_every_weeks",
-        [[0, "Sin descargas programadas"], ...[4, 5, 6, 7, 8, 10, 12].map((n) => [n, `Cada ${n} semanas (1 de descarga)`])],
-        s.deload_every_weeks),
-      sel("Series en descarga", "deload_sets_factor",
-        [[0.5, "La mitad (recomendado)"], [0.6, "60 %"], [0.7, "70 %"]], s.deload_sets_factor),
-      sel("Peso en descarga", "deload_load_factor",
-        [[1, "El mismo (recomendado)"], [0.95, "−5 %"], [0.9, "−10 %"], [0.8, "−20 %"]], s.deload_load_factor),
-      sel("Redondeo de pesos sugeridos", "weight_step",
-        [[1, "1 kg"], [1.25, "1,25 kg"], [2.5, "2,5 kg"], [5, "5 kg"]], s.weight_step)),
   ];
+}
+
+function blocksCard(blocks) {
+  const now = trainingNow(blocks, todayISO());
+  return h("section", { class: "card" },
+    intro("Bloques y descargas", "Unas semanas con un objetivo que terminan en su semana de descarga: la app la planifica por ti. Sin bloque no hay descargas programadas; aun así, puedes marcar un entreno como descarga desde el propio entreno."),
+    h("div", { class: "block-now" }, h("strong", {}, now.title), h("span", { class: "muted small" }, now.detail)),
+    h("a", { class: "btn block", href: "#/bloques" }, "Bloques ›"));
 }

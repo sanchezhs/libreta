@@ -10,11 +10,11 @@ FILLED = "(s.reps IS NOT NULL OR s.seconds IS NOT NULL)"
 WEEKDAYS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 
 DEFAULT_SETTINGS = {
-    "deload_every_weeks": "6",   # every N-th week is a deload week
+    # a deload marked by hand outside every block (blocks carry their own)
     "deload_sets_factor": "0.5",  # keep this fraction of the sets
     "deload_load_factor": "1.0",  # weight multiplier on the kept sets
     "deload_rir": "3-4",          # reps in reserve hint
-    "weight_step": "2.5",         # rounding for suggested weights
+    "weight_step": "2.5",         # − / + in the workout, and rounding for suggested weights
 }
 
 
@@ -30,23 +30,13 @@ def parse_date(s: str) -> date:
 
 # ---------- settings ----------
 
-def get_settings(conn: sqlite3.Connection, today: date) -> dict:
-    rows = {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM settings")}
-    if "cycle_start" not in rows:
-        # The first request sets it. Two at once (Inicio asks for home and plan
-        # together) may both try: the first wins, and both use what it wrote.
-        conn.execute("INSERT OR IGNORE INTO settings(key, value) VALUES ('cycle_start', ?)",
-                     (week_start(today).isoformat(),))
-        conn.commit()
-        rows["cycle_start"] = conn.execute("SELECT value FROM settings WHERE key = 'cycle_start'").fetchone()["value"]
-    out = {**DEFAULT_SETTINGS, **rows}
+def get_settings(conn: sqlite3.Connection, today: date | None = None) -> dict:
+    out = {**DEFAULT_SETTINGS, **{r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM settings")}}
     return {
-        "deload_every_weeks": int(out["deload_every_weeks"]),
         "deload_sets_factor": float(out["deload_sets_factor"]),
         "deload_load_factor": float(out["deload_load_factor"]),
         "deload_rir": out["deload_rir"],
         "weight_step": float(out["weight_step"]),
-        "cycle_start": out["cycle_start"],
         "blocks": load_blocks(conn),
     }
 
@@ -95,19 +85,13 @@ def overlapping_block(conn: sqlite3.Connection, start: date, weeks: int, exclude
 
 
 # ---------- deload weeks ----------
-# Inside a block, its last week (if deload_last). Outside every block, the cycle: N
-# weeks starting at cycle_start, the last of each a deload. Manual changes move
-# cycle_start (or the block's length), so two deloads never end up back to back.
+# Deloads come with training blocks: a block's last week (if deload_last). Outside
+# every block nothing is planned; a workout can still be marked a deload by hand.
+# Moving a deload changes the block's length, so two never end up back to back.
 
 def is_deload_week(ws: date, settings: dict) -> bool:
     b = block_at(settings, ws)
-    if b:
-        return b["deload_last"] and ws == block_end(b) - timedelta(days=6)
-    n = settings["deload_every_weeks"]
-    if n < 2:
-        return False
-    weeks = (ws - parse_date(settings["cycle_start"])).days // 7
-    return weeks % n == n - 1
+    return bool(b) and bool(b["deload_last"]) and ws == block_end(b) - timedelta(days=6)
 
 
 def deload_settings(ws: date, settings: dict) -> dict:
@@ -126,28 +110,19 @@ def set_deload_week(conn: sqlite3.Connection, ws: date, on: bool, settings: dict
     if is_deload_week(ws, settings) == on:
         return settings
     b = block_at(settings, ws)
-    if b:
-        start = parse_date(b["start_date"])
-        if on:
-            conn.execute("UPDATE block SET weeks = ?, deload_last = 1 WHERE id = ?",
-                         ((ws - start).days // 7 + 1, b["id"]))
-        else:
-            if b["weeks"] >= 26:
-                return settings
-            conn.execute("UPDATE block SET start_date = date(start_date, '+7 days') WHERE start_date > ?",
-                         (b["start_date"],))
-            conn.execute("UPDATE block SET weeks = weeks + 1 WHERE id = ?", (b["id"],))
-        settings = {**settings, "blocks": load_blocks(conn)}
+    if not b:
+        return settings   # outside the blocks nothing is planned to move
+    start = parse_date(b["start_date"])
+    if on:
+        conn.execute("UPDATE block SET weeks = ?, deload_last = 1 WHERE id = ?",
+                     ((ws - start).days // 7 + 1, b["id"]))
     else:
-        n = settings["deload_every_weeks"]
-        if n < 2:
+        if b["weeks"] >= 26:
             return settings
-        if on:
-            new_start = ws - timedelta(weeks=n - 1)
-        else:  # postpone: the deload moves to next week
-            new_start = parse_date(settings["cycle_start"]) + timedelta(weeks=1)
-        put_settings(conn, {"cycle_start": new_start.isoformat()})
-        settings = {**settings, "cycle_start": new_start.isoformat()}
+        conn.execute("UPDATE block SET start_date = date(start_date, '+7 days') WHERE start_date > ?",
+                     (b["start_date"],))
+        conn.execute("UPDATE block SET weeks = weeks + 1 WHERE id = ?", (b["id"],))
+    settings = {**settings, "blocks": load_blocks(conn)}
     conn.execute(
         "UPDATE workout SET is_deload = ? WHERE date BETWEEN ? AND ?",
         (int(on), ws.isoformat(), (ws + timedelta(days=6)).isoformat()),
@@ -165,7 +140,7 @@ def refresh_deload_flags(conn: sqlite3.Connection, since: date, settings: dict) 
 
 
 def weeks_until_deload(today: date, settings: dict) -> int | None:
-    if settings["deload_every_weeks"] < 2 and not settings.get("blocks"):
+    if not settings.get("blocks"):
         return None
     ws = week_start(today)
     for i in range(27):

@@ -3,35 +3,28 @@ from datetime import date, timedelta
 from app import logic
 
 
-def settings(n=6, start="2026-11-02", sets=0.5, load=1.0):
-    return {"deload_every_weeks": n, "cycle_start": start, "deload_sets_factor": sets,
-            "deload_load_factor": load, "deload_rir": "3-4", "weight_step": 2.5}
+def settings(sets=0.5, load=1.0, blocks=()):
+    return {"deload_sets_factor": sets, "deload_load_factor": load, "deload_rir": "3-4",
+            "weight_step": 2.5, "blocks": list(blocks)}
 
 
 MON = date(2026, 11, 2)
 
 
-def test_deload_every_n_weeks():
-    s = settings(n=4)
-    flags = [logic.is_deload_week(MON + timedelta(weeks=i), s) for i in range(9)]
-    assert flags == [False, False, False, True, False, False, False, True, False]
+def test_without_blocks_no_deload_is_planned(conn):
+    s = settings()
+    assert not any(logic.is_deload_week(MON + timedelta(weeks=i), s) for i in range(30))
+    assert logic.weeks_until_deload(MON, s) is None
+    assert logic.set_deload_week(conn, MON, True, s) is s       # nothing to move
+    assert not logic.is_deload_week(MON, s)
 
 
-def test_manual_deload_restarts_cycle(conn):
-    s = settings(n=4)
-    wk1 = MON + timedelta(weeks=1)
-    s = logic.set_deload_week(conn, wk1, True, s)
-    assert logic.is_deload_week(wk1, s)
-    assert not logic.is_deload_week(wk1 + timedelta(weeks=1), s)
-    assert logic.is_deload_week(wk1 + timedelta(weeks=4), s)
-
-
-def test_postpone_deload(conn):
-    s = settings(n=4)
-    wk3 = MON + timedelta(weeks=3)
-    s = logic.set_deload_week(conn, wk3, False, s)
-    assert not logic.is_deload_week(wk3, s)
-    assert logic.is_deload_week(wk3 + timedelta(weeks=1), s)
+def test_old_cycle_settings_are_dropped(conn):
+    conn.execute("INSERT INTO settings(key, value) VALUES ('deload_every_weeks', '4'), ('cycle_start', '2026-11-02')")
+    from app.db import SCHEMA   # the schema runs on every start
+    conn.executescript(SCHEMA)
+    assert not conn.execute("SELECT 1 FROM settings WHERE key IN ('deload_every_weeks', 'cycle_start')").fetchone()
+    assert "deload_every_weeks" not in logic.get_settings(conn)
 
 
 def test_deload_suggestion_keeps_heaviest_half():
@@ -133,19 +126,18 @@ def block(start="2026-11-23", weeks=5, deload_last=True, bid=1, **kw):
 
 
 def test_block_deload_is_its_last_week():
-    s = {**settings(n=0), "blocks": [block()]}
+    s = settings(blocks=[block()])
     mon = date(2026, 11, 23)
     flags = [logic.is_deload_week(mon + timedelta(weeks=i), s) for i in range(6)]
-    assert flags == [False, False, False, False, True, False]   # Dec 21–27; after it, no block, no cycle
+    assert flags == [False, False, False, False, True, False]   # Dec 21–27; after it, no block: none
     no_deload = {**s, "blocks": [block(deload_last=False)]}
     assert not any(logic.is_deload_week(mon + timedelta(weeks=i), no_deload) for i in range(6))
 
 
-def test_outside_blocks_the_cycle_applies():
-    s = {**settings(n=4, start="2026-11-02"), "blocks": [block(start="2026-11-23", weeks=2, deload_last=False)]}
-    # cycle deloads: Nov 23 (inside the block: the block wins) and Dec 21 (outside: the cycle)
-    assert not logic.is_deload_week(date(2026, 11, 23), s)
-    assert logic.is_deload_week(date(2026, 12, 21), s)
+def test_only_the_blocks_plan_deloads():
+    s = settings(blocks=[block(start="2026-11-23", weeks=2, deload_last=False), block(start="2026-12-07", weeks=3, bid=2)])
+    flags = [logic.is_deload_week(date(2026, 11, 23) + timedelta(weeks=i), s) for i in range(8)]
+    assert flags == [False, False, False, False, True, False, False, False]   # only block 2's last week
 
 
 def test_block_deload_factors():
@@ -170,15 +162,14 @@ def test_deload_now_ends_the_block_and_postpone_moves_the_next(conn):
     s = logic.set_deload_week(conn, date(2026, 12, 7), True, s)     # deload now: block ends this week
     assert {b["id"]: b["weeks"] for b in s["blocks"]}[b1] == 3
     assert logic.is_deload_week(date(2026, 12, 7), s)
-    # weeks between the blocks (Dec 14 – Jan 3) follow the cycle; the next deload is the
+    # weeks between the blocks (Dec 14 – Jan 3) plan none; the next deload is the
     # second block's own, its 6th week (Feb 8)
     assert logic.weeks_until_deload(date(2026, 12, 14), s) == 8
 
 
 def test_weeks_until_deload_with_blocks_only(conn):
     _insert_block(conn, "2026-11-23", 5)
-    s = logic.get_settings(conn, date(2026, 12, 7))
-    s = {**s, "deload_every_weeks": 0}
+    s = logic.get_settings(conn)
     assert logic.weeks_until_deload(date(2026, 12, 9), s) == 2
     assert logic.weeks_until_deload(date(2027, 1, 4), s) is None
 

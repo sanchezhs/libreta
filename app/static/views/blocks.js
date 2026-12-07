@@ -1,6 +1,6 @@
 // Bloques (Ajustes › Bloques, or "Ver bloques" on Inicio): the training blocks, the
-// current one first, and the editor. Optional: with no block the app plans deloads by
-// the setting in Ajustes, or not at all.
+// current one first, and the editor. Optional: deloads come with the blocks, so with
+// no block none is planned.
 import { h } from "../core/dom.js";
 import * as nav from "../core/nav.js";
 import { api } from "../data/api.js";
@@ -37,7 +37,7 @@ export async function renderBlocks() {
       h("div", {},
         h("h2", {}, "Bloques de entrenamiento"),
         h("p", { class: "muted small", style: "margin:4px 0 0" },
-          "Unas semanas con un objetivo, normalmente terminadas en una semana de descarga. Son opcionales: la rutina no cambia, y sin bloque las descargas siguen lo que digas en Ajustes.")),
+          "Unas semanas con un objetivo, terminadas en una semana de descarga que la app planifica. Son opcionales: la rutina no cambia, y sin bloque no hay descargas programadas.")),
       h("button", { class: "primary block", onclick: () => edit(null) }, "Nuevo bloque")),
     section("Ahora", g.current ? [g.current] : [], "en curso"),
     section("Próximos", g.upcoming),

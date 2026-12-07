@@ -109,9 +109,8 @@ CREATE TABLE IF NOT EXISTS skill_attempts (
     PRIMARY KEY (skill, video)
 );
 
--- Training blocks: a run of weeks (e.g. 4 + a deload) with a goal. With blocks, the
--- block decides which week is a deload; weeks outside every block fall back to the
--- settings' cycle (deload_every_weeks). A workout belongs to the block whose dates
+-- Training blocks: a run of weeks (e.g. 4 + a deload) with a goal. Deloads come only
+-- with blocks: the block decides which week is one; outside them none is planned. A workout belongs to the block whose dates
 -- contain it. Templates fill a new block's fields; a block keeps its own copy, so
 -- editing a template never rewrites past blocks.
 CREATE TABLE IF NOT EXISTS block_template (
@@ -181,3 +180,7 @@ BEGIN
       SELECT 1 FROM set_entry s WHERE s.id LIKE 'v:%'
         AND substr(substr(s.id, 3), instr(substr(s.id, 3), ':') + 1) = skill_hold.id);
 END;
+
+-- Gone (Dec 2026): the deload cycle outside blocks ("every N weeks"). Deloads come
+-- with the blocks now.
+DELETE FROM settings WHERE key IN ('deload_every_weeks', 'cycle_start');

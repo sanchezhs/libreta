@@ -206,8 +206,8 @@ async function pickDay() {
   ]);
 }
 
-// Deloads are planned by a training block or by the cycle in Ajustes (a home saved
-// by an older version has no "planned").
+// Deloads are planned by the training blocks (a home saved by an older version has no
+// "planned": then it had a cycle, "every").
 const deloadsPlanned = (dl) => dl.planned ?? dl.every >= 2;
 
 function deloadNote(data) {

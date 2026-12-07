@@ -83,7 +83,7 @@ class Cdp {
 }
 
 // ---------- seed data ----------
-/** A routine day for today (bench press 3 × 8-10, a timed plank) and last week's session. */
+/** A routine day for today (bench press 3 × 8-12, a timed plank) and last week's session. */
 async function seed(base) {
   const call = async (method, path, body) => {
     const r = await fetch(base + path, { method, headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
@@ -93,8 +93,8 @@ async function seed(base) {
   const today = new Date();
   const weekday = (today.getDay() + 6) % 7;
   await call("POST", "/api/routine/days", { name: "Torso", weekday, exercises: [
-    { name: "Press banca", target_sets: 3, target_reps: "8-10", kind: "reps" },
-    { name: "Remo", target_sets: 3, target_reps: "10", kind: "reps" },
+    { name: "Press banca", target_sets: 3, target_reps: "8-12", kind: "reps" },
+    { name: "Remo", target_sets: 3, target_reps: "10-12", kind: "reps" },
     { name: "Plancha", target_sets: 2, target_reps: "30-45s", kind: "time" },
   ] });
   const { days } = await call("GET", "/api/routine");

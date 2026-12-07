@@ -602,3 +602,4 @@ a.block-row { border: 1px solid var(--border); border-radius: 12px; background: 
 .hint.progress { border-left: 3px solid var(--border); }
 .hint.progress.up { border-left-color: var(--good); }
 .hint.progress.up strong { color: var(--good); }
+.block-now { display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); }

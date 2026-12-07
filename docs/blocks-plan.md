@@ -7,7 +7,8 @@ which weeks are deloads, and give each period a goal and an end-of-block review.
 ## Decisions (2026-12-07)
 
 - **Blocks are optional.** With no block, everything works as before (the routine,
-  logging, the deload cycle setting). Weeks between blocks are allowed. Blocks never
+  logging). *Changed later the same day:* the deload cycle setting is gone; deloads
+  come only with blocks (see "Deloads belong to blocks" below). Weeks between blocks are allowed. Blocks never
   change the routine; the end-of-block review can be skipped; nothing nags.
 
 - **Main lifts: pronated pull-ups and dips.** A block's goals are per exercise
@@ -164,6 +165,16 @@ dates contain it (no `block_id` column). Seeded templates (inserted once, by nam
    (`logic.progress_suggestion`): at or past the top of the range → one weight step up;
    inside → same weight, one more rep; below → same weight. Weighted exercises only.
    The first set of the workout is pre-filled with the new weight when it's "up".
+
+**Deloads belong to blocks (2026-12-07, after phase 3).** The user tracked blocks in
+their head and set deloads by hand; now the app tracks the block, so a routine either
+runs in a block (with its deload) or in none. The cycle ("every N weeks",
+`deload_every_weeks` + `cycle_start`) was removed: schema.sql deletes those settings,
+`is_deload_week` only asks the blocks, "Adelantar/Posponer" only move a block's deload,
+and with no block Inicio says nothing about deloads. A single workout can still be
+marked a deload with its switch (the suggestion then uses the recommended values).
+Ajustes has one card, "Bloques y descargas" (the block now and its deload, or none),
+and the weight step got its own card, "Pesos".
 
 Each phase ships as: tests green (`uv run pytest`, `node --test tests/js`,
 `node --test tests/ui`), push of the deployed branch (deploys to the minipc), then

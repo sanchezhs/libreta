@@ -122,3 +122,14 @@ test("the workout's range line and next weight, in words", () => {
     /por debajo de 4-6/);
   assert.equal(fmtProgress(null), null);
 });
+
+import { trainingNow } from "../../app/static/features/blocks/logic.js";
+
+test("Ajustes: the block now, with its deload; the next one; or none", () => {
+  const a = { name: "Hipertrofia", start_date: "2026-11-23", weeks: 5, deload_last: true };
+  const b = { name: "Fuerza", start_date: "2026-12-28", weeks: 6, deload_last: true };
+  assert.deepEqual(trainingNow([a, b], "2026-12-07"), { title: "Hipertrofia · semana 3 de 5", detail: "descarga 21–27 dic" });
+  assert.deepEqual(trainingNow([{ ...a, deload_last: false }], "2026-12-07").detail, "sin descarga");
+  assert.equal(trainingNow([b], "2026-12-07").title, "Sin bloque ahora · Fuerza empieza el 28 dic");
+  assert.deepEqual(trainingNow([], "2026-12-07"), { title: "Sin bloque", detail: "Sin descargas programadas" });
+});

@@ -20,7 +20,6 @@ const card = (name) => `[data-ex="${ex[name]}"]`;
 before(async () => {
   if (!canRun) return;
   app = await startApp();
-  await call("PUT", "/api/settings", { deload_every_weeks: 0 });
   const { days, exercises } = await call("GET", "/api/routine");
   ex = Object.fromEntries(exercises.map((e) => [e.name, e.id]));
   // a normal session 3 days ago: Press banca 12 × 60 (top of 8-12), Remo 10 × 50 (inside 10-15)

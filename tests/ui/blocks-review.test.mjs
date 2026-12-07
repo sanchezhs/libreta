@@ -19,7 +19,6 @@ const call = async (method, path, body) => {
 before(async () => {
   if (!canRun) return;
   app = await startApp();
-  await call("PUT", "/api/settings", { deload_every_weeks: 0 });   // only the blocks plan deloads
   const { days, exercises } = await call("GET", "/api/routine");
   ex = Object.fromEntries(exercises.map((e) => [e.name, e.id]));
   // A: Hipertrofia, 5 weeks, ended last week's Sunday... (weeks -6 to -2; deload week -2)
