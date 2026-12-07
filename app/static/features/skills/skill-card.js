@@ -178,6 +178,9 @@ export function drawSkill(card, slug, skill, holds, from, store, attempts = []) 
     ...tiles(skill, inRange, triesInRange),
     inRange.length ? chart(skill, M, inRange) : h("p", { class: "empty" }, "Sin aguantes en este periodo."),
     skill.review ? holdList(skill, inRange) : null,
+    // two holds of one type, side by side (views/compare.js); over all time, not the period
+    skill.review && Object.keys(skill.variants).some((v) => holds.filter((hd) => hd.variant === v && hd.has_pose).length >= 2)
+      ? h("a", { class: "btn block", href: `#/comparar/${encodeURIComponent(slug)}` }, "Comparar aguantes") : null,
     skill.detector ? failList(slug, from) : null,
     dataTable(["Fecha", "Tipo", "Aguante", ...cols.map((m) => m.column)],
       [...inRange].reverse().map((hd) => [

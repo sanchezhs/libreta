@@ -14,7 +14,6 @@ import { createStage } from "../features/skills/player/stage.js";
 import { createPlayer } from "../features/skills/player/player.js";
 
 const DAY = 86400000;
-const MODE_KEY = "libreta.review.mode";
 
 const enc = (id) => encodeURIComponent(id);
 const secs = (s) => `${(Math.round(s * 10) / 10).toLocaleString("es-ES")} s`;
@@ -143,32 +142,19 @@ export async function renderReview(id) {
   } });
   const player = createPlayer([stage], { fps: hold.pose.fps });
 
-  // ---- over the clip or the skeleton alone ----
-  const modeBtns = { video: h("button", { disabled: !stage.hasClip, onclick: () => setMode("video", true) }, "Sobre el vídeo"),
-    skeleton: h("button", { onclick: () => setMode("skeleton", true) }, "Solo esqueleto") };
-  async function setMode(want, chosen = false) {
-    if (chosen) sessionStorage.setItem(MODE_KEY, want);
-    player.clock.pause();
-    const got = await stage.setMode(want);
-    if (want === "video" && got !== "video") toast("No se pudo cargar el clip de este aguante");
-    for (const [k, b] of Object.entries(modeBtns)) { b.classList.toggle("on", k === got); b.setAttribute("aria-pressed", String(k === got)); }
-    player.clock.redraw();
-  }
-
   const view = [
     header, chips,
-    h("div", { class: "seg rv-mode", role: "group", "aria-label": "Qué ver" }, modeBtns.video, modeBtns.skeleton),
+    player.modes,
     stage.hasClip ? null : h("p", { class: "muted small", style: "margin:0" },
       "El clip de este aguante aún no está en el servidor (el móvil lo sube cuando tiene conexión): de momento, solo el esqueleto."),
     stage.el,
     player.controls,
     h("div", { class: "rv-live" }, spec.live.map((m) => h("div", {}, h("span", {}, m.label), live[m.key]))),
+    h("a", { class: "btn block", href: `#/comparar/${enc(hold.skill)}?a=${enc(hold.id)}` }, "Comparar con otro aguante"),
     angleChart(skill, spec, hold, frameMetrics, stage.span, player),
     summary(skill, spec, hold, all),
   ].filter(Boolean);
 
   player.clock.seek(0);   // at the start of the hold
-  // once the screen is in the page: over the clip unless you chose the skeleton
-  requestAnimationFrame(() => setMode(stage.hasClip && sessionStorage.getItem(MODE_KEY) !== "skeleton" ? "video" : "skeleton"));
   return view;
 }

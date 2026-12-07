@@ -97,3 +97,36 @@ test("hold time: 0 is the start of the hold, whatever its video or clip", () => 
   // no start saved (older rows): the track's start stands in
   assert.deepEqual(holdSpan({ pose: { t0: 2, fps: 10, f: new Array(11) } }), { start: 2, end: 3, from: 0, to: 1, length: 1 });
 });
+
+import { comparePair, records } from "../../app/static/features/skills/logic.js";
+
+const HOLDS = [
+  { id: "f1", date: "2026-06-01", variant: "free", seconds: 5 },
+  { id: "w1", date: "2026-06-02", variant: "wall_chest", seconds: 30 },
+  { id: "f2", date: "2026-07-01", variant: "free", seconds: 8 },
+  { id: "f3", date: "2026-08-01", variant: "free", seconds: 6 },
+  { id: "f4", date: "2026-09-01", variant: "free", seconds: 12 },
+  { id: "f5", date: "2026-10-01", variant: "free", seconds: 9, has_pose: false },   // no skeleton: not playable
+  { id: "f6", date: "2026-11-01", variant: "free", seconds: 10 },
+];
+
+test("records: the holds of one type that beat every earlier one", () => {
+  assert.deepEqual(records(HOLDS, "free").map((x) => x.id), ["f1", "f2", "f4"]);
+  assert.deepEqual(records(HOLDS, "wall_chest").map((x) => x.id), ["w1"]);
+  assert.deepEqual(records(HOLDS, "wall_back"), []);
+});
+
+test("which two holds to compare: always one type, the earlier first", () => {
+  const ids = (p) => p && [p.variant, p.a, p.b];
+  assert.deepEqual(ids(comparePair(HOLDS, { main: "free" })), ["free", "f1", "f4"]);        // first vs latest record
+  assert.deepEqual(ids(comparePair(HOLDS, { a: "f3" })), ["free", "f3", "f4"]);             // vs the latest record
+  assert.deepEqual(ids(comparePair(HOLDS, { a: "f4" })), ["free", "f2", "f4"]);             // the latest: vs the record before
+  assert.deepEqual(ids(comparePair(HOLDS, { a: "f6", b: "f2" })), ["free", "f2", "f6"]);    // asked for both, in date order
+  assert.deepEqual(ids(comparePair(HOLDS, { a: "f2", b: "w1" })), ["free", "f2", "f4"]);    // another type: not with it
+  assert.equal(comparePair(HOLDS, { variant: "wall_chest" })?.variant, "free");             // one hold of it: the main one
+  assert.equal(comparePair(HOLDS.slice(0, 2)), null);                                       // nothing has two
+  // the first is still the record: vs the latest hold
+  const flat = [{ id: "x", date: "2026-01-01", variant: "free", seconds: 9 }, { id: "y", date: "2026-02-01", variant: "free", seconds: 4 }];
+  assert.deepEqual(ids(comparePair(flat, {})), ["free", "x", "y"]);
+  assert.deepEqual(ids(comparePair(flat, { a: "x" })), ["free", "x", "y"]);
+});

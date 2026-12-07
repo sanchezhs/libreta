@@ -17,11 +17,12 @@ const lineColor = (off, line) => (off < line.good ? "#3ccf8e" : off < line.warn 
 /**
  * hold: from /api/holds/{id} (with pose, and clip when uploaded); frameMetrics: the
  * skill detector's; spec: the skill's `review` entry (skills.js); onFrame(values, held):
- * the frame's values (null when no pose) after each draw.
+ * the frame's values (null when no pose) after each draw; labels: the angles written
+ * by the joints (off where the stage is small: two side by side).
  * → { el, span, hasClip, mode(), setMode(m), sync(τ, playing, rate), source, waiting(),
  *     draw(τ), showReplay(on), onReplay (what the big ↻ does, set by the player), stop() }
  */
-export function createStage(hold, { frameMetrics, spec, onFrame = null }) {
+export function createStage(hold, { frameMetrics, spec, onFrame = null, labels = true }) {
   const pose = hold.pose, frames = trackFrames(pose), span = holdSpan(hold), side = pose.side;
   const frameAt = (tau) => frames[Math.max(0, Math.min(frames.length - 1, Math.round((tau - span.from) * pose.fps)))];
   const inHold = (tau) => tau >= -0.05 && tau <= span.length + 0.05;
@@ -111,7 +112,7 @@ export function createStage(hold, { frameMetrics, spec, onFrame = null }) {
       ctx.strokeStyle = color; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(z[0], z[1]); ctx.stroke();
       const lean = z[0] >= a[0] ? 1 : -1;   // labels: the line's own on its lean side, the rest opposite
-      for (const [key, j] of Object.entries(fm.labels)) {
+      if (labels) for (const [key, j] of Object.entries(fm.labels)) {
         const p = P(j), own = j === fm.line[1], dir = own ? lean : -lean;
         label(liveFmt[key] ? liveFmt[key](fm.values[key]) : String(Math.round(fm.values[key])),
           p[0] + dir * 12, p[1] + (own ? -6 : 4), dir > 0 ? "left" : "right", own ? color : "#fff");

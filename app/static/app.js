@@ -15,6 +15,7 @@ import { renderRoutine } from "./views/routine.js";
 import { renderSettings } from "./views/settings.js";
 import { renderProgress } from "./views/progress.js";
 import { renderReview } from "./views/review.js";
+import { renderCompare } from "./views/compare.js";
 import { renderBlocks } from "./views/blocks.js";
 import { renderBlock } from "./views/block.js";
 
@@ -26,6 +27,7 @@ const routes = [
   [/^#\/progreso\/(\d+)$/, "progreso", (m) => renderProgress(Number(m[1])), "#/progreso"],
   [/^#\/progreso$/, "progreso", () => renderProgress(null), null],
   [/^#\/aguante\/(.+)$/, "progreso", (m) => renderReview(decodeURIComponent(m[1])), "#/progreso"],
+  [/^#\/comparar\/(\w+)(?:\?(.*))?$/, "progreso", (m) => renderCompare(m[1], m[2]), "#/progreso"],
   [/^#\/historial$/, "historial", () => renderHistory(), null],
   [/^#\/ejercicio\/(\d+)$/, "historial", (m) => renderExercise(Number(m[1])), "#/historial"],
   [/^#\/rutina$/, "rutina", () => renderRoutine(), null],

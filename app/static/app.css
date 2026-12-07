@@ -465,6 +465,16 @@ body.has-rest .toast { bottom: calc(144px + env(safe-area-inset-bottom)); }
 .rv-c { color: var(--muted); font-size: .85rem; text-align: right; }
 .rv-c.better { color: var(--good); }
 
+/* ---------- comparar (two holds side by side; the stage and controls are the review's) ---------- */
+.cmp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cmp-col { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.cmp-grid .rv-stage { max-height: 52vh; }
+.cmp-grid .rv-badge { left: 6px; top: 6px; font-size: .7rem; padding: 3px 6px; }
+.cmp-grid .rv-replay { width: 56px; height: 56px; min-height: 56px; }
+.cmp-pick { display: grid; justify-items: start; gap: 0; width: 100%; min-height: 0; padding: 6px 10px; text-align: left; }
+.cmp-pick strong { font-size: 1.15rem; }
+.cmp-change { color: var(--accent); }
+
 /* ---------- Rutina: day cards and the day editor ---------- */
 .day-card { gap: 8px; }
 .day-card .row h2 { overflow-wrap: anywhere; }

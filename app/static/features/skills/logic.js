@@ -146,3 +146,49 @@ export function holdSpan(hold) {
 
 /** Where τ falls in the hold's clip, whose second 0 is clip.start_s of the video. */
 export const clipTime = (hold, tau) => tau + (hold.start_s ?? hold.pose.t0) - hold.clip.start_s;
+
+// ---------- comparing two holds (views/compare.js) ----------
+// Only holds of one variant are compared: 20 s against the wall and 20 s free aren't
+// the same thing.
+
+const byDate = (x, y) => x.date.localeCompare(y.date) || String(x.video).localeCompare(String(y.video)) || (x.start_s ?? 0) - (y.start_s ?? 0);
+
+/** The holds of `variant` that beat every earlier one (longer), in date order. */
+export function records(holds, variant) {
+  const out = [];
+  let best = -Infinity;
+  for (const hd of holds.filter((x) => x.variant === variant).sort(byDate)) {
+    if (hd.seconds > best) { best = hd.seconds; out.push(hd); }
+  }
+  return out;
+}
+
+/**
+ * The two holds to compare: { variant, a, b } (ids, a the earlier), or null when the
+ * variant hasn't two. holds: from /api/holds, only those with a skeleton count.
+ * Asked for both (same variant): those. Asked for a: a and the latest record of its
+ * variant (the record before, if a is the latest). Asked for a variant, or nothing (the
+ * main variant, else the one with most holds): its first hold and its latest record,
+ * or its latest hold when the first is still the record.
+ */
+export function comparePair(holds, { a = null, b = null, variant = null, main = null } = {}) {
+  const ok = holds.filter((x) => x.has_pose !== false);
+  const byId = new Map(ok.map((x) => [x.id, x]));
+  const pair = (x, y) => (x && y && x.id !== y.id
+    ? { variant: x.variant, ...(byDate(x, y) <= 0 ? { a: x.id, b: y.id } : { a: y.id, b: x.id }) } : null);
+  const A = byId.get(a), B = byId.get(b);
+  if (A && B && A.variant === B.variant) return pair(A, B);
+  if (A) {
+    const recs = records(ok, A.variant), latest = recs.at(-1);
+    if (latest.id !== A.id) return pair(A, latest);
+    const others = ok.filter((x) => x.variant === A.variant && x.id !== A.id).sort(byDate);
+    return pair(A, recs.at(-2) || others.at(-1));
+  }
+  const count = (v) => ok.filter((x) => x.variant === v).length;
+  const v = variant && count(variant) >= 2 ? variant
+    : main && count(main) >= 2 ? main
+    : [...new Set(ok.map((x) => x.variant))].sort((x, y) => count(y) - count(x))[0];
+  if (!v || count(v) < 2) return null;
+  const all = ok.filter((x) => x.variant === v).sort(byDate), recs = records(ok, v);
+  return pair(all[0], recs.length > 1 ? recs.at(-1) : all.at(-1));
+}

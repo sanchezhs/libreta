@@ -1,0 +1,98 @@
+// Comparar: two holds of one type side by side on one clock, both from the start of
+// their hold. Holds are seeded through the API with synthetic skeletons and a real
+// (tiny, AV1) clip, so the videos really play and can be checked against the clock.
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { canRun, startApp } from "./harness.mjs";
+import { video } from "../js/fixtures/pose-frames.mjs";
+import { makeTrack } from "../../app/static/features/skills/analysis/pose.js";
+
+const CLIP = readFileSync(new URL("./fixtures/clip.mp4", import.meta.url));   // 10 s
+
+let app;
+// [id, date, variant, seconds standing before, seconds in the handstand, with a clip]
+const HOLDS = [
+  ["first#1.0", "2026-06-01", "free", 1, 4, true],
+  ["mid#2.0", "2026-08-01", "free", 2, 5, false],        // a record, its clip not uploaded
+  ["latest#2.0", "2026-11-01", "free", 2, 6, true],
+  ["wall#1.0", "2026-07-01", "wall_chest", 1, 9, true],   // alone in its type
+];
+const tracks = {};
+
+before(async () => {
+  if (!canRun) return;
+  app = await startApp();
+  const holds = HOLDS.map(([id, date, variant, before, held]) => {
+    const frames = video([[before, "up"], [held, "hand"], [1, "up"]]);
+    const pose = makeTrack(frames, before, before + held, { duration: frames.length / 10 });
+    tracks[id] = { start: before, t0: pose.t0, length: pose.f.length / pose.fps };
+    return { id, date, skill: "handstand", variant, seconds: held, video: id.split("#")[0], start_s: before, end_s: before + held, metrics: {}, pose };
+  });
+  const r = await fetch(`${app.base}/api/holds`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ holds }) });
+  assert.ok(r.ok, await r.text());
+  for (const [id, date, , , , clip] of HOLDS.filter((x) => x[5])) {
+    const t = tracks[id];
+    const q = new URLSearchParams({ kind: "hold", skill: "handstand", video: id.split("#")[0], date, start: t.t0, end: t.t0 + t.length });
+    const c = await fetch(`${app.base}/api/clips/${encodeURIComponent(id)}?${q}`, { method: "PUT", body: CLIP });
+    assert.ok(c.ok, await c.text());
+  }
+});
+after(async () => { await app?.close(); });
+
+const videos = () => app.eval(`return [...document.querySelectorAll(".cmp-grid video")].map((v) => v.currentTime)`);
+const ready = () => app.waitFor(`const vs = [...document.querySelectorAll(".cmp-grid video")];
+  return vs.length === 2 && vs.every((v) => v.readyState >= 2) && !document.querySelector(".cmp-grid .rv-stage.skeleton")`);
+
+test("the skill card opens the first hold against the latest record, both clips at their hold's start", { skip: !canRun }, async () => {
+  await app.open("#/progreso");
+  await app.idle();
+  await app.tap("Pino");
+  await app.tap("Comparar aguantes");
+  await app.waitFor(`return location.hash.startsWith("#/comparar/handstand")`);
+  await app.idle();
+  await ready();
+  const captions = await app.eval(`return [...document.querySelectorAll(".cmp-pick")].map((b) => b.textContent)`);
+  assert.match(captions[0], /1 jun.*4 s/);
+  assert.match(captions[1], /1 nov.*récord.*6 s/);
+  // τ = 0: each clip at its own hold's start (1 s into the first one, 1.5 s into the latest)
+  const at0 = await videos();
+  assert.ok(Math.abs(at0[0] - (tracks["first#1.0"].start - tracks["first#1.0"].t0)) < 0.05, JSON.stringify(at0));
+  assert.ok(Math.abs(at0[1] - (tracks["latest#2.0"].start - tracks["latest#2.0"].t0)) < 0.05, JSON.stringify(at0));
+  assert.equal(await app.exists("Cara a la pared"), false);    // one wall hold: no type to switch to
+});
+
+test("they play together and stay together", { skip: !canRun }, async () => {
+  const gap0 = (await videos()).reduce((a, b) => b - a);
+  await app.eval(`document.querySelector("[aria-label=Reproducir]").click(); return true`);
+  await new Promise((r) => setTimeout(r, 1500));
+  await app.eval(`document.querySelector("[aria-label=Pausa]").click(); return true`);
+  await new Promise((r) => setTimeout(r, 300));
+  const [a, b] = await videos();
+  assert.ok(a > 2, `the first clip moved on: ${a}`);
+  assert.ok(Math.abs((b - a) - gap0) < 0.1, `the gap between them stays ${gap0}: ${a}, ${b}`);
+});
+
+test("another hold of the type replaces one side; without its clip it shows its skeleton", { skip: !canRun }, async () => {
+  await app.eval(`document.querySelector(".cmp-pick").click(); return true`);
+  await app.waitFor(`return !!document.querySelector("#sheet .hold-list")`);
+  const options = await app.eval(`return [...document.querySelectorAll("#sheet .hold-list li")].map((li) => li.textContent)`);
+  assert.equal(options.length, 2);                              // the other free ones, not the wall one
+  assert.match(options[0], /1 ago.*récord.*5 s/);
+  await app.eval(`document.querySelector("#sheet .hold-list a").click(); return true`);
+  await app.waitFor(`return decodeURIComponent(location.hash).includes("a=mid#2.0&b=latest#2.0")`);
+  await app.idle();
+  await app.waitFor(`return document.querySelectorAll(".cmp-grid .rv-stage").length === 2
+    && document.querySelector(".cmp-grid .rv-stage").classList.contains("skeleton")
+    && !document.querySelectorAll(".cmp-grid .rv-stage")[1].classList.contains("skeleton")`);
+});
+
+test("the hold review offers to compare it with the record", { skip: !canRun }, async () => {
+  await app.open(`#/aguante/${encodeURIComponent("first#1.0")}`);
+  await app.idle();
+  await app.tap("Comparar con otro aguante");
+  await app.waitFor(`return decodeURIComponent(location.hash).includes("a=first#1.0")`);
+  await app.idle();
+  const captions = await app.eval(`return [...document.querySelectorAll(".cmp-pick")].map((b) => b.textContent)`);
+  assert.match(captions[1], /1 nov/);                           // the latest record
+});
