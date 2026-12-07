@@ -87,6 +87,12 @@ test("another hold of the type replaces one side; without its clip it shows its 
     && !document.querySelectorAll(".cmp-grid .rv-stage")[1].classList.contains("skeleton")`);
 });
 
+test("back leaves Comparar, whatever holds you swapped", { skip: !canRun }, async () => {
+  // here from Progreso, then one swap (the test above): back goes to Progreso
+  await app.eval(`history.back(); return true`);
+  await app.waitFor(`return location.hash === "#/progreso"`);
+});
+
 test("the hold review offers to compare it with the record", { skip: !canRun }, async () => {
   await app.open(`#/aguante/${encodeURIComponent("first#1.0")}`);
   await app.idle();

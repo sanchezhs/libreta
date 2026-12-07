@@ -24,10 +24,12 @@ function chooser(slug, all, pair, side, recIds) {
   sheet((close) => [
     h("h2", {}, side === "a" ? "Antes" : "Después"),
     h("ul", { class: "hold-list" }, options.map((x) => h("li", {},
-      h("a", { href: "#", "aria-current": x.id === pair[side] ? "true" : null, onclick: (e) => {
+      h("a", { href: "#", "aria-current": x.id === pair[side] ? "true" : null, onclick: async (e) => {
         e.preventDefault();
         const next = comparePair(all, side === "a" ? { a: x.id, b: keep } : { a: keep, b: x.id });
-        close(pairHash(slug, next.a, next.b));
+        // in place: back leaves Comparar, it doesn't go through every pair you looked at
+        await close();
+        nav.replace(pairHash(slug, next.a, next.b));
       } },
         h("span", {}, day(x.date)),
         h("span", { class: "muted" }, recIds.has(x.id) ? "récord" : ""),
