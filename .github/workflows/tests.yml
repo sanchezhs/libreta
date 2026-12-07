@@ -1,0 +1,35 @@
+# The three test suites on every push and pull request. The server deploys a commit
+# of main only once this check ("tests") has passed on it: see docs/deploy.md.
+name: tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Python dependencies
+        run: uv sync --locked
+      - name: API and training rules
+        run: uv run pytest -q
+      - name: Front-end rules and architecture
+        run: node --test tests/js
+      - name: Flows in headless Chrome
+        run: |
+          # the harness skips the UI tests without Chrome: here that would hide them
+          test -x /usr/bin/google-chrome-stable -o -x /usr/bin/google-chrome
+          node --test --test-concurrency=2 tests/ui
