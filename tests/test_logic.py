@@ -309,6 +309,17 @@ def test_progression_card_sees_reps_past_12(conn):
     assert p["change"] == {"dir": 1, "text": "+2 reps"}       # what Inicio shows
 
 
+def test_progression_needs_a_session_4_weeks_back(conn):
+    day = _day(conn, "Torso", 2)
+    ex = _exercise(conn, "Fondos")
+    conn.execute("INSERT INTO routine_day_exercise(day_id, exercise_id, position) VALUES (?, ?, 0)", (day, ex))
+    _sets(conn, ex, "2026-11-20", [(8, 40)])
+    _sets(conn, ex, "2026-12-04", [(8, 50)])
+    p = next(x for x in logic.progression(conn, date(2026, 12, 7)) if x["name"] == "Fondos")
+    assert p["delta"] is None and "change" not in p             # only 17 days of data
+    assert p["last"]["best"]["weight_kg"] == 50
+
+
 # ---------- phase 3: rep ranges and the next weight ----------
 
 def test_parse_range():

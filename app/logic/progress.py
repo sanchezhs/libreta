@@ -129,10 +129,12 @@ def progression(conn: sqlite3.Connection, today: date) -> list[dict]:
             item = {"exercise_id": ex["id"], "name": ex["name"], "metric": series["metric"],
                     "points": pts[-12:], "last": pts[-1] if pts else None, "delta": None,
                     "delta_since": None}
-            if len(pts) >= 2:
-                cutoff = (today - timedelta(days=28)).isoformat()
-                older = [p for p in pts[:-1] if p["date"] <= cutoff]
-                ref = older[-1] if older else pts[0]
+            cutoff = (today - timedelta(days=28)).isoformat()
+            older = [p for p in pts[:-1] if p["date"] <= cutoff]
+            # no session ~4 weeks back: no change to show, rather than one against the
+            # first session that the card would still call "~4 weeks"
+            if older:
+                ref = older[-1]
                 item["delta"] = round(pts[-1]["value"] - ref["value"], 1)
                 item["delta_since"] = ref["date"]
                 tops = {p["date"]: p for p in session_values(conn, ex["id"], ref["date"], pts[-1]["date"])[1]}
