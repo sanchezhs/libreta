@@ -54,6 +54,10 @@ PWA, all in `app/static/native.js` (no-ops in the browser):
   too, which the WebView can't read), and "En directo" counts handstand holds live with
   the camera while recording the session to `Movies/Libreta` (H.264), to review a hold
   over its video later. The APK carries the model, not the browser's WASM build.
+- videos picked in the gallery's photo picker. It names a video by its gallery id, so the app
+  asks once to read the gallery and looks up the real name ("20261206_093928"), which keys
+  the holds. Without that permission (or with only some videos allowed) the Files app's
+  picker opens instead, which gives the name itself.
 - clips: after analysing videos, each hold and each failed try is cut into a short clip
   (720p HEVC in hardware, no audio: Media3 Transformer, `android/.../pose/Clipper.java`)
   in the app's own folder and uploaded; the phone's copy goes once the server has it.

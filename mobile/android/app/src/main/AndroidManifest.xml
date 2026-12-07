@@ -42,6 +42,11 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+    <!-- picking videos (PosePlugin.pickVideos): reading the gallery, only for a picked video's
+         real name. USER_SELECTED declared so that "only some videos" shows as not granted. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- Timer alerts at the exact second (local-notifications). USE_EXACT_ALARM is
          granted at install on Android 13+; fine for a sideloaded app (Play limits it
          to alarm/timer apps). Android 12 uses SCHEDULE_EXACT_ALARM, from the plugin. -->

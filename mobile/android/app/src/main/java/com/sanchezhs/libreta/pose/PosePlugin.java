@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.Intent;
+import android.provider.MediaStore;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
@@ -21,6 +22,8 @@ import com.getcapacitor.PermissionState;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 import com.getcapacitor.annotation.ActivityCallback;
+import androidx.activity.result.PickVisualMediaRequest;
+import androidx.activity.result.contract.ActivityResultContracts;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import org.json.JSONObject;
@@ -33,7 +36,8 @@ import java.util.concurrent.Executors;
 
 /**
  * Pose detection with MediaPipe, on the phone (JS: app/static/platform/pose.js).
- *   pickVideos()                    → { videos: [{ uri, name, lastModified, size }] }
+ *   pickVideos()                    → { videos: [{ uri, name, lastModified, size }] } (asks once
+ *                                     to read the gallery, for the videos' real names)
  *   analyzeVideo({ uri, fps })      → { width, height, duration, delegate, frames: [{ t, pts }] }
  *                                     with "progress" events { fraction }; cancel() stops it
  *   thumb({ uri, t, size })         → { url } (a JPEG data URL)
@@ -59,17 +63,46 @@ import java.util.concurrent.Executors;
     @Permission(alias = "camera", strings = { Manifest.permission.CAMERA }),
     // the gallery needs it only up to Android 9 (the manifest asks for it only there)
     @Permission(alias = "storage", strings = { Manifest.permission.WRITE_EXTERNAL_STORAGE }),
+    // reading the gallery: only to know the real name of a video picked in the photo picker
+    @Permission(alias = "videos", strings = { Manifest.permission.READ_MEDIA_VIDEO }),
+    @Permission(alias = "videosOld", strings = { Manifest.permission.READ_EXTERNAL_STORAGE }),
 })
 public class PosePlugin extends Plugin {
     private final ExecutorService work = Executors.newSingleThreadExecutor();
     private volatile VideoAnalyzer running = null;
 
+    private static String videosAlias() { return Build.VERSION.SDK_INT >= 33 ? "videos" : "videosOld"; }
+
+    /**
+     * The gallery's photo picker, as the web app's file input opened. It names a video by its
+     * gallery id ("1000021797.mp4"), which changes with the phone; holds are keyed by the real
+     * name ("20261206_093928"), so the app asks once to read the gallery, to look it up. Without
+     * that (denied, or only some videos allowed), the Files app's picker, which gives the name.
+     */
     @PluginMethod
     public void pickVideos(PluginCall call) {
-        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT)
-            .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("video/*")
-            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        if (getPermissionState(videosAlias()) != PermissionState.GRANTED) {
+            requestPermissionForAlias(videosAlias(), call, "videosAnswered");
+            return;
+        }
+        openPicker(call);
+    }
+
+    @PermissionCallback
+    private void videosAnswered(PluginCall call) { openPicker(call); }
+
+    private void openPicker(PluginCall call) {
+        Intent i;
+        if (getPermissionState(videosAlias()) == PermissionState.GRANTED) {
+            i = new ActivityResultContracts.PickMultipleVisualMedia().createIntent(getContext(),
+                new PickVisualMediaRequest.Builder()
+                    .setMediaType(ActivityResultContracts.PickVisualMedia.VideoOnly.INSTANCE).build());
+        } else {
+            i = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("video/*")
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        }
         startActivityForResult(call, i, "picked");
     }
 
@@ -101,9 +134,19 @@ public class PosePlugin extends Plugin {
                 int m = c.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED);
                 if (n >= 0 && !c.isNull(n)) name = c.getString(n);
                 if (s >= 0 && !c.isNull(s)) size = c.getLong(s);
+                if (m < 0) m = c.getColumnIndex(MediaStore.MediaColumns.DATE_TAKEN);   // the photo picker's
                 if (m >= 0 && !c.isNull(m)) modified = c.getLong(m);
             }
         } catch (Exception ignored) {}
+        // the photo picker's name is the gallery id: the real one from the gallery
+        String id = uri.getLastPathSegment();
+        if (id != null && id.matches("\\d+") && name != null && name.startsWith(id + ".")) {
+            try (Cursor c = getContext().getContentResolver().query(
+                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI, new String[] { MediaStore.MediaColumns.DISPLAY_NAME },
+                    MediaStore.MediaColumns._ID + " = ?", new String[] { id }, null)) {
+                if (c != null && c.moveToFirst() && !c.isNull(0)) name = c.getString(0);
+            } catch (Exception ignored) {}
+        }
         v.put("name", name);
         v.put("lastModified", modified);
         v.put("size", size);
