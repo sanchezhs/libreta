@@ -1,5 +1,7 @@
 // Light / dark: "auto" follows the phone; "light" / "dark" force it. The choice is
 // per device (localStorage); index.html applies it before the first paint.
+import { setStatusBarTheme } from "../platform/native.js";
+
 const KEY = "libreta.theme";
 const BG = { light: "#f6f5f2", dark: "#151514" };   // as --bg in app.css
 
@@ -20,4 +22,5 @@ export function applyTheme() {
     const scheme = (m.media || "").includes("dark") ? "dark" : "light";
     m.content = BG[t === "auto" ? scheme : t];
   }
+  setStatusBarTheme(t);   // the app: clock and battery icons readable on the header
 }

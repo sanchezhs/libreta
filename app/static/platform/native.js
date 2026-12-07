@@ -148,3 +148,12 @@ export function initNative() {
   // Android's back button needs nothing here: with no listener, Capacitor goes back
   // in the WebView's history (hash routes, open sheets) and leaves the app at the start.
 }
+
+// ---------- status bar ----------
+/** The phone's status bar icons (clock, battery) for the app's theme: "dark" → light
+ *  icons, "light" → dark icons, "auto" → follow the phone. Android picks them from the
+ *  phone's setting, so a theme forced in Ajustes would leave them invisible. */
+export function setStatusBarTheme(theme) {
+  const style = { dark: "DARK", light: "LIGHT" }[theme] || "DEFAULT";
+  plugin("SystemBars")?.setStyle({ style }).catch(() => {});
+}

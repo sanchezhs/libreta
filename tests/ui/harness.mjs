@@ -47,7 +47,7 @@ const NATIVE_MOCK = `
     return Promise.resolve({});
   } });
   window.Capacitor = { isNativePlatform: () => true,
-    Plugins: { Haptics: plugin("Haptics"), LocalNotifications: plugin("LocalNotifications"), KeepAwake: plugin("KeepAwake"), App: plugin("App"), Pose: plugin("Pose") } };
+    Plugins: { Haptics: plugin("Haptics"), LocalNotifications: plugin("LocalNotifications"), KeepAwake: plugin("KeepAwake"), App: plugin("App"), Pose: plugin("Pose"), SystemBars: plugin("SystemBars") } };
   window.__mock = {};
   window.LIBRETA_SERVER = location.origin;`;
 
