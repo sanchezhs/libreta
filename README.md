@@ -13,6 +13,8 @@ node --test tests/ui     # flows in headless Chrome (needs Chrome and .venv)
 scripts/check-prod.sh    # the real thing: checks on a copy of the server's DB + the live API
 ```
 
+Cada push pasa los tres en GitHub Actions; el servidor solo despliega un commit de `main` con los tests en verde. Detalles en [docs/deploy.md](docs/deploy.md).
+
 Datos en `data/libreta.db` (SQLite). Copia de seguridad: copiar ese archivo.
 
 ## Docker
