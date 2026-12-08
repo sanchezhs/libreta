@@ -107,7 +107,7 @@ test("full screen: the player over everything and the bars hidden; back or its b
   // on the comparison opened from the review above
   const hash = await app.eval(`return location.hash`);
   const bars = async () => (await app.calls("SystemBars")).map((c) => c.method);
-  const full = () => app.eval(`return !!document.querySelector(".rv-player.full")`);
+  const full = () => app.eval(`return !!document.querySelector(".rv-player[data-full]")`);
   await app.clearCalls();
   await app.eval(`document.querySelector("[aria-label='Pantalla completa']").click(); return true`);
   assert.ok(await full());
@@ -115,11 +115,60 @@ test("full screen: the player over everything and the bars hidden; back or its b
   const h = await app.eval(`return Math.round(document.querySelector(".cmp-grid .rv-stage").getBoundingClientRect().height)`);
   assert.ok(h > 700, `the stages fill the screen: ${h} px of 915`);
   await app.eval(`history.back(); return true`);                // the phone's back
-  await app.waitFor(`return !document.querySelector(".rv-player.full")`);
+  await app.waitFor(`return !document.querySelector(".rv-player[data-full]")`);
   assert.deepEqual(await bars(), ["hide", "show"]);
   assert.equal(await app.eval(`return location.hash`), hash);   // still here
   await app.eval(`document.querySelector("[aria-label='Pantalla completa']").click(); return true`);
   await app.eval(`document.querySelector("[aria-label='Salir de pantalla completa']").click(); return true`);
-  await app.waitFor(`return !document.querySelector(".rv-player.full") && !history.state?.playerFull`);
+  await app.waitFor(`return !document.querySelector(".rv-player[data-full]") && !history.state?.playerFull`);
   assert.equal(await app.eval(`return location.hash`), hash);
+});
+
+test("the time bar: dragging pauses and moves both clips, letting go plays on", { skip: !canRun }, async () => {
+  await app.open(`#/comparar/handstand?a=${encodeURIComponent("first#1.0")}&b=${encodeURIComponent("latest#2.0")}`);
+  await app.idle();
+  await ready();
+  const state = () => app.eval(`return document.querySelector(".rv-player").dataset.state`);
+  const until = (st) => app.waitFor(`return document.querySelector(".rv-player").dataset.state === ${JSON.stringify(st)}`);
+  const now = () => app.eval(`return Number(document.querySelector(".rv-scrub").getAttribute("aria-valuenow"))`);
+  const { from, to } = await app.eval(`const s = document.querySelector(".rv-scrub");
+    return { from: Number(s.getAttribute("aria-valuemin")), to: Number(s.getAttribute("aria-valuemax")) }`);
+  await app.eval(`document.querySelector("[aria-label=Reproducir]").click(); return true`);
+  await until("playing");
+  await app.drag(".rv-scrub", [[0.2, 0.5], [0.4, 0.5], [0.6, 0.5]]);
+  const t = await now();
+  assert.ok(Math.abs(t - (from + 0.6 * (to - from))) < 0.4, `at 60 % of ${from}…${to}: ${t}`);
+  await until("playing");                                         // it was playing: it plays on
+  // paused, a drag leaves it paused, both clips where the bar says
+  await app.eval(`document.querySelector("[aria-label=Pausa]").click(); return true`);
+  await until("paused");
+  await app.drag(".rv-scrub", [[0.5, 0.5], [0.3, 0.5]]);
+  assert.equal(await state(), "paused");
+  await app.waitFor(`return [...document.querySelectorAll(".cmp-grid video")].every((v) => !v.seeking)`);
+  const tau = await now(), [a, b] = await videos();
+  const at = (id) => tau + tracks[id].start - tracks[id].t0;
+  assert.ok(Math.abs(a - at("first#1.0")) < 0.1 && Math.abs(b - at("latest#2.0")) < 0.1, JSON.stringify({ tau, a, b }));
+});
+
+test("a tap on a picture plays and pauses", { skip: !canRun }, async () => {
+  const until = (st) => app.waitFor(`return document.querySelector(".rv-player").dataset.state === ${JSON.stringify(st)}`);
+  await until("paused");
+  await app.drag(".cmp-grid .rv-stage", [[0.5, 0.5]]);
+  await until("playing");
+  await app.drag(".cmp-grid .rv-stage", [[0.5, 0.5]]);
+  await until("paused");
+});
+
+test("full screen, playing: the controls go after 2 s; the first tap only brings them back", { skip: !canRun }, async () => {
+  const get = () => app.eval(`const p = document.querySelector(".rv-player"); return [p.dataset.state, p.dataset.controls]`);
+  await app.eval(`document.querySelector("[aria-label='Pantalla completa']").click(); return true`);
+  await app.drag(".cmp-grid .rv-stage", [[0.5, 0.5]]);           // play
+  assert.deepEqual(await get(), ["playing", "shown"]);
+  await app.waitFor(`return document.querySelector(".rv-player").dataset.controls === "hidden"`, 4000);
+  await app.drag(".cmp-grid .rv-stage", [[0.5, 0.5]]);
+  assert.deepEqual(await get(), ["playing", "shown"]);             // still playing
+  await app.drag(".cmp-grid .rv-stage", [[0.5, 0.5]]);
+  assert.deepEqual(await get(), ["paused", "shown"]);              // now it pauses; paused, they stay
+  await app.eval(`history.back(); return true`);
+  await app.waitFor(`return !("full" in document.querySelector(".rv-player").dataset)`);
 });

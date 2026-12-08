@@ -20,7 +20,8 @@ const lineColor = (off, line) => (off < line.good ? "#3ccf8e" : off < line.warn 
  * the frame's values (null when no pose) after each draw; labels: the angles written
  * by the joints (off where the stage is small: two side by side).
  * → { el, span, hasClip, mode(), setMode(m), sync(τ, playing, rate), source, waiting(),
- *     draw(τ), showReplay(on), onReplay (what the big ↻ does, set by the player), stop() }
+ *     draw(τ), showReplay(on), showLoading(on), onReplay (what the big ↻ does, set by
+ *     the player), stop() }
  */
 export function createStage(hold, { frameMetrics, spec, onFrame = null, labels = true }) {
   const pose = hold.pose, frames = trackFrames(pose), span = holdSpan(hold), side = pose.side;
@@ -59,9 +60,10 @@ export function createStage(hold, { frameMetrics, spec, onFrame = null, labels =
   }
 
   // the clip follows the clock: playing at its speed (put back when it drifts), or
-  // still at the frame; outside the clip it waits at its first or last frame
+  // still at the frame; outside the clip it waits at its first or last frame. A new
+  // position only once it has shown the last one (dragging asks every frame)
   function sync(tau, playing, rate) {
-    if (mode !== "video" || video.readyState < 1) return;
+    if (mode !== "video" || video.readyState < 1 || video.seeking) return;
     const target = clipTime(hold, tau), end = video.duration || Infinity;
     const outside = target < 0 || target >= end - 0.05;
     if (playing && !outside) {
@@ -126,6 +128,7 @@ export function createStage(hold, { frameMetrics, spec, onFrame = null, labels =
   const stage = {
     el, span, hasClip: !!clipSrc, mode: () => mode, setMode, sync, source, waiting, draw,
     showReplay: (on) => { replay.hidden = replayLabel.hidden = !on; },
+    showLoading: (on) => { if (on) el.dataset.loading = ""; else delete el.dataset.loading; },
     onReplay: null,
     /** Off screen: stop the clip. */
     stop: () => video.pause(),

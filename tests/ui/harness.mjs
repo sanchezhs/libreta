@@ -201,6 +201,21 @@ export async function startApp({ native = true, width = 412, height: startHeight
       if (!ok) throw new Error(`nothing to tap: ${q}`);
       await sleep(120);
     },
+    /**
+     * A real pointer (Chrome's mouse input, so pointer capture works) pressed on `sel`,
+     * moved through `points` and released: [[fx, fy], …] as fractions of its box. One
+     * point is a tap.
+     */
+    async drag(sel, points) {
+      const b = await evaluate(`const r = document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect(); return r && [r.left, r.top, r.width, r.height]`);
+      if (!b) throw new Error(`nothing to drag: ${sel}`);
+      const at = ([fx, fy]) => ({ x: b[0] + fx * b[2], y: b[1] + fy * b[3] });
+      const send = (type, p, buttons) => cdp.send("Input.dispatchMouseEvent", { type, ...at(p), button: "left", buttons, clickCount: 1 });
+      await send("mousePressed", points[0], 1);
+      for (const p of points.slice(1)) { await send("mouseMoved", p, 1); await sleep(40); }
+      await send("mouseReleased", points.at(-1), 0);
+      await sleep(80);
+    },
     /** Type into an input found by selector: value, then input + change, like a user leaving it. */
     async fill(sel, value) {
       const ok = await evaluate(`const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return false;
