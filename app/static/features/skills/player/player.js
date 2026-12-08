@@ -1,6 +1,6 @@
 // Holds played together: one clock (clock.js) in hold time moving one or more stages
-// (stage.js), with the time bar (scrub.js) and the controls under them: frame back,
-// play / pause / again, the time and speed, frame forward, full screen; and the choice
+// (stage.js), with the time and the time bar (scrub.js) under them, then the controls:
+// speed, frame back, play / pause / again, frame forward, full screen; and the choice
 // to see them over their clips or the skeletons alone. The hold review plays one; the
 // comparison, two.
 //
@@ -24,7 +24,20 @@ const IDLE_MS = 2000;      // full screen, playing: the controls go after this l
 const LOADING_MS = 500;    // a clip waiting this long gets a spinner (shorter waits would flash it)
 const TAP = { px: 10, ms: 500 };   // a touch that moved less and lasted less is a tap
 const LABEL = { paused: "Reproducir", playing: "Pausa", ended: "Ver de nuevo" };
-const svg = (d) => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+// every icon the same size, drawn (text glyphs like ▶ and ❚❚ come out at each font's size)
+const svg = (body) => `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
+const solid = (d) => `<path d="${d}" fill="currentColor"/>`;
+const line = (d) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+const ICON = {
+  play: svg(solid("M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z")),
+  pause: svg(solid("M7 5h3.5v14H7zM13.5 5H17v14h-3.5z")),
+  again: svg(line("M4 12a8 8 0 1 0 2.6-5.9M4 4v5h5")),
+  back: svg(`${line("M6 5v14")}${solid("M18 6.2v11.6a.8.8 0 0 1-1.25.66L9 12.66a.8.8 0 0 1 0-1.32l7.75-5.8A.8.8 0 0 1 18 6.2z")}`),
+  forward: svg(`${line("M18 5v14")}${solid("M6 6.2v11.6a.8.8 0 0 0 1.25.66L15 12.66a.8.8 0 0 0 0-1.32L7.25 5.54A.8.8 0 0 0 6 6.2z")}`),
+  full: svg(line("M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5")),
+  exit: svg(line("M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5")),
+};
+const icon = (html) => { const b = document.createElement("span"); b.innerHTML = html; return b.firstChild; };
 
 const fmtTau = (t) => `${t < -0.05 ? "−" : ""}${(Math.round(Math.abs(t) * 10) / 10).toLocaleString("es-ES")} s`;
 
@@ -40,23 +53,26 @@ export function createPlayer(stages, { fps = 10 } = {}) {
   const clock = createClock({ from: Math.min(...stages.map((s) => s.span.from)), to: Math.max(...stages.map((s) => s.span.to)) });
   const again = () => { clock.seek(Math.max(clock.from, AGAIN_FROM)); clock.play(); };
   const toggle = () => (clock.ended() ? again() : clock.playing() ? clock.pause() : clock.play());
-  for (const s of stages) s.onReplay = again;
+  for (const s of stages) { s.onReplay = again; s.onSeeked = clock.redraw; }
   const box = h("div", { class: "rv-player" });
 
   // ---- controls ----
-  const playBtn = h("button", { class: "rv-play", onclick: toggle },
-    h("span", { class: "i-play" }, "▶︎"), h("span", { class: "i-pause" }, "❚❚"), h("span", { class: "i-again" }, "↻"));
-  const speedBtn = h("button", { "aria-label": "Velocidad", onclick: () => clock.setRate(SPEEDS[(SPEEDS.indexOf(clock.rate()) + 1) % SPEEDS.length]) });
-  const timeText = h("div", { class: "rv-time" });
+  const playBtn = h("button", { class: "rv-btn rv-play", onclick: toggle },
+    h("span", { class: "i-play" }, icon(ICON.play)), h("span", { class: "i-pause" }, icon(ICON.pause)), h("span", { class: "i-again" }, icon(ICON.again)));
+  const speedBtn = h("button", { class: "rv-btn rv-speed", "aria-label": "Velocidad", onclick: () => clock.setRate(SPEEDS[(SPEEDS.indexOf(clock.rate()) + 1) % SPEEDS.length]) });
   const step = (d) => { clock.pause(); clock.seek(clock.time() + d / fps); };
-  const fullBtn = h("button", { class: "rv-full-btn", onclick: () => (closeFull ? closeFull() : enterFull()) });
-  fullBtn.innerHTML = `<span class="i-full">${svg("M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5")}</span><span class="i-exit">${svg("M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5")}</span>`;
+  const fullBtn = h("button", { class: "rv-btn rv-full-btn", onclick: () => (closeFull ? closeFull() : enterFull()) },
+    h("span", { class: "i-full" }, icon(ICON.full)), h("span", { class: "i-exit" }, icon(ICON.exit)));
   const bar = h("div", { class: "rv-controls" },
-    h("button", { "aria-label": "Fotograma anterior", onclick: () => step(-1) }, "◀︎"),
-    playBtn, timeText, speedBtn,
-    h("button", { "aria-label": "Fotograma siguiente", onclick: () => step(1) }, "▶︎|"),
+    speedBtn,
+    h("button", { class: "rv-btn", "aria-label": "Fotograma anterior", onclick: () => step(-1) }, icon(ICON.back)),
+    playBtn,
+    h("button", { class: "rv-btn", "aria-label": "Fotograma siguiente", onclick: () => step(1) }, icon(ICON.forward)),
     fullBtn);
-  const scrub = createScrub(clock, { lengths: stages.map((s) => s.span.length), fps, fmt: fmtTau });
+  // the time on the left of the bar
+  const timeText = h("div", { class: "rv-time" });
+  const scrub = createScrub(clock, { fps, fmt: fmtTau });
+  const seek = h("div", { class: "rv-seek" }, timeText, scrub.el);
 
   // ---- state → attributes (the CSS does the rest) ----
   let lastTouch = performance.now(), full = false;
@@ -67,7 +83,7 @@ export function createPlayer(stages, { fps = 10 } = {}) {
     const controls = full && state === "playing" && performance.now() - lastTouch > IDLE_MS ? "hidden" : "shown";
     if (box.dataset.controls !== controls) box.dataset.controls = controls;
     speedBtn.textContent = `${clock.rate().toLocaleString("es-ES")}×`;
-    timeText.textContent = fmtTau(clock.time());   // short: the labels on the pictures say what it is
+    timeText.textContent = fmtTau(clock.time());
     scrub.update(clock.time());
   }
   // any touch in the player keeps (or brings back) the controls
@@ -154,6 +170,6 @@ export function createPlayer(stages, { fps = 10 } = {}) {
   const ro = new ResizeObserver(() => { if (stages[0].el.isConnected) clock.redraw(); else ro.disconnect(); });
   for (const s of stages) ro.observe(s.el);
 
-  const frame = (...content) => { box.replaceChildren(...content, scrub.el, bar); return box; };
+  const frame = (...content) => { box.replaceChildren(...content, seek, bar); return box; };
   return { clock, frame, modes, again, onTick: clock.onTick };
 }

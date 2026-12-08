@@ -1,5 +1,5 @@
-// The player's time bar: where you are between the clock's ends, the span of each hold
-// shaded under it, and a thumb to drag with the time above it while you drag. Dragging
+// The player's time bar: where you are between the clock's ends, and a thumb to drag
+// with the time above it while you drag. Dragging
 // pauses the clips and moves them with your finger (stage.js gives each clip its next
 // position once it has shown the last one, so a slow decoder isn't flooded); letting go
 // plays on if it was playing. For screen readers and keys it's a slider: ← → move a
@@ -7,16 +7,14 @@
 import { h } from "../../../core/dom.js";
 
 /**
- * clock: the player's; lengths: each hold's length in seconds (its span from τ = 0);
- * fps: of the pose tracks (a key step); fmt(τ): the time as text.
+ * clock: the player's; fps: of the pose tracks (a key step); fmt(τ): the time as text.
  * → { el, update(τ) }
  */
-export function createScrub(clock, { lengths, fps, fmt }) {
+export function createScrub(clock, { fps, fmt }) {
   const range = clock.to - clock.from;
   const pct = (t) => ((t - clock.from) / range) * 100;
   const fill = h("div", { class: "rv-scrub-fill" });
-  const bands = lengths.map((len) => h("div", { class: "rv-scrub-band", style: `left: ${pct(0)}%; width: ${pct(len) - pct(0)}%` }));
-  const track = h("div", { class: "rv-scrub-track" }, fill, h("div", { class: "rv-scrub-bands" }, bands));
+  const track = h("div", { class: "rv-scrub-track" }, fill);
   const thumb = h("div", { class: "rv-scrub-thumb" });
   const tip = h("div", { class: "rv-scrub-tip", "aria-hidden": "true" });
   const el = h("div", { class: "rv-scrub", role: "slider", tabindex: "0", "aria-label": "Tiempo del aguante",

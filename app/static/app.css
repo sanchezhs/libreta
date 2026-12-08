@@ -455,15 +455,28 @@ body.has-rest .toast { bottom: calc(144px + env(safe-area-inset-bottom)); }
   border-radius: 50%; border: 4px solid rgb(255 255 255 / .25); border-top-color: #fff; animation: rv-spin .8s linear infinite; }
 @keyframes rv-spin { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .rv-stage[data-loading]::after { animation-duration: 2.4s; } }
-.rv-controls { display: grid; grid-template-columns: auto auto 1fr auto auto auto; gap: 8px; align-items: center; }
 /* the stages and their controls; full screen: over everything, the stages as big as fits */
 .rv-player { display: grid; gap: 12px; }
 .rv-player[data-full] { position: fixed; inset: 0; z-index: 50; background: #000; gap: 8px;
   grid-template-rows: minmax(0, 1fr) auto auto;
   padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
 .rv-player[data-full] .rv-stage { aspect-ratio: auto !important; width: 100%; height: 100%; max-height: none; border-radius: 0; background: #000; }
+/* under the stages: the time and the bar, then the buttons (icons all one size, no frames;
+   play / pause the same size, in the accent; speed on the left, full screen on the right) */
+.rv-seek { display: grid; grid-template-columns: 3.4em 1fr; gap: 10px; align-items: center; }
+.rv-time { text-align: right; color: var(--text-2); font-variant-numeric: tabular-nums; font-size: .85rem; }
+.rv-controls { display: grid; grid-template-columns: 1fr auto auto auto 1fr; gap: 14px; align-items: center; }
+.rv-controls .rv-speed { justify-self: start; }
+.rv-controls .rv-full-btn { justify-self: end; }
+.rv-btn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--text); display: grid; place-items: center; box-shadow: none; }
+.rv-btn svg { display: block; }
+.rv-play { background: var(--accent); color: var(--accent-ink); }
+.rv-speed { width: auto; min-width: 52px; height: 32px; min-height: 32px; padding: 0 10px; border-radius: 16px;
+  background: var(--surface-2); color: var(--text-2); font-weight: 600; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.rv-player[data-full] .rv-btn:not(.rv-play) { color: #fff; }
+.rv-player[data-full] .rv-speed { background: rgb(255 255 255 / .16); }
 .rv-player[data-full] .rv-time { color: #ccc; }
-.rv-controls button { min-width: 44px; }
 /* the player's state (player.js) picks the icons */
 .rv-play span, .rv-full-btn span { display: none; }
 .rv-player[data-state="paused"] .i-play, .rv-player[data-state="playing"] .i-pause, .rv-player[data-state="ended"] .i-again,
@@ -472,8 +485,6 @@ body.has-rest .toast { bottom: calc(144px + env(safe-area-inset-bottom)); }
 .rv-scrub { position: relative; height: 32px; touch-action: none; cursor: pointer; outline: none; }
 .rv-scrub-track { position: absolute; left: 0; right: 0; top: 50%; height: 6px; margin-top: -3px; border-radius: 3px; background: var(--surface-2); }
 .rv-scrub-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--accent); }
-.rv-scrub-bands { position: absolute; left: 0; right: 0; top: 9px; display: grid; gap: 2px; }
-.rv-scrub-band { position: relative; height: 3px; border-radius: 2px; background: var(--good); opacity: .7; }
 .rv-scrub-thumb { position: absolute; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%;
   background: var(--accent); box-shadow: 0 1px 4px rgb(0 0 0 / .3); transition: transform .15s; }
 .rv-scrub[data-dragging] .rv-scrub-thumb, .rv-scrub:focus-visible .rv-scrub-thumb { transform: scale(1.3); }
@@ -481,9 +492,8 @@ body.has-rest .toast { bottom: calc(144px + env(safe-area-inset-bottom)); }
   background: rgb(0 0 0 / .75); color: #fff; font-size: .78rem; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .15s; pointer-events: none; }
 .rv-scrub[data-dragging] .rv-scrub-tip { opacity: 1; }
 /* full screen, playing and untouched: the controls fade away (out slowly, back quickly) */
-.rv-player[data-full] :is(.rv-controls, .rv-scrub, .cmp-pick, .rv-badge) { transition: opacity .25s; }
-.rv-player[data-full][data-controls="hidden"] :is(.rv-controls, .rv-scrub, .cmp-pick, .rv-badge) { opacity: 0; pointer-events: none; transition: opacity 1s; }
-.rv-time { text-align: center; color: var(--text-2); font-variant-numeric: tabular-nums; font-size: .85rem; }
+.rv-player[data-full] :is(.rv-controls, .rv-seek, .cmp-pick, .rv-badge) { transition: opacity .25s; }
+.rv-player[data-full][data-controls="hidden"] :is(.rv-controls, .rv-seek, .cmp-pick, .rv-badge) { opacity: 0; pointer-events: none; transition: opacity 1s; }
 .rv-live { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .rv-live div { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px; }
 .rv-live span { display: block; color: var(--muted); font-size: .78rem; }

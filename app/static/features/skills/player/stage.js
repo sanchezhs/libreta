@@ -20,8 +20,9 @@ const lineColor = (off, line) => (off < line.good ? "#3ccf8e" : off < line.warn 
  * the frame's values (null when no pose) after each draw; labels: the angles written
  * by the joints (off where the stage is small: two side by side).
  * → { el, span, hasClip, mode(), setMode(m), sync(τ, playing, rate), source, waiting(),
- *     draw(τ), showReplay(on), showLoading(on), onReplay (what the big ↻ does, set by
- *     the player), stop() }
+ *     draw(τ), showReplay(on), showLoading(on), stop(), and two hooks the player sets:
+ *     onReplay (what the big ↻ does), onSeeked (a seek finished: the clock may have
+ *     moved on meanwhile, so sync again) }
  */
 export function createStage(hold, { frameMetrics, spec, onFrame = null, labels = true }) {
   const pose = hold.pose, frames = trackFrames(pose), span = holdSpan(hold), side = pose.side;
@@ -41,6 +42,9 @@ export function createStage(hold, { frameMetrics, spec, onFrame = null, labels =
   const el = h("div", { class: "rv-stage skeleton", style: `aspect-ratio: ${pose.w} / ${pose.h}` },
     video, canvas, badge, replay, replayLabel);
   const ctx = canvas.getContext("2d");
+  // sync() skips a clip still seeking; when it lands, the player syncs it again (paused,
+  // nothing else would: a drag let go mid-seek would leave it on an older frame)
+  video.addEventListener("seeked", () => stage.onSeeked?.());
 
   let mode = "skeleton";
   const clipSrc = hold.clip ? mediaUrl(`/api/clips/${encodeURIComponent(hold.id)}/video`) : null;
@@ -130,6 +134,7 @@ export function createStage(hold, { frameMetrics, spec, onFrame = null, labels =
     showReplay: (on) => { replay.hidden = replayLabel.hidden = !on; },
     showLoading: (on) => { if (on) el.dataset.loading = ""; else delete el.dataset.loading; },
     onReplay: null,
+    onSeeked: null,
     /** Off screen: stop the clip. */
     stop: () => video.pause(),
   };
