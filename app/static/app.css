@@ -94,6 +94,9 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+/* an app never scrolls sideways as a whole: wide content scrolls in its own box (a page
+   wider than the screen also makes the WebView zoom and drop the fixed tab bar off it) */
+html, body { overflow-x: clip; }
 body {
   margin: 0;
   background: var(--bg);
@@ -435,7 +438,7 @@ body.has-rest .toast { bottom: calc(144px + env(safe-area-inset-bottom)); }
 
 /* ---------- a skill's log (views/skill-log.js) and the links to it on its card ---------- */
 .skill-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(9em, 1fr)); gap: 8px; }
-.log { display: grid; gap: 12px; }
+.log { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }   /* the table scrolls, not the page */
 .log-sort select { width: auto; min-height: 36px; padding: 4px 8px; font-size: .9rem; }
 .log-days { display: grid; gap: 14px; }
 .log-day { content-visibility: auto; contain-intrinsic-size: auto 200px; }   /* long logs: draw what's on screen */
@@ -445,8 +448,11 @@ body.has-rest .toast { bottom: calc(144px + env(safe-area-inset-bottom)); }
 .log-list.dated a { grid-template-columns: 4.5em 1fr auto auto 1em; }
 .log-list .log-date { color: var(--text-2); }
 .log-fail .log-kind { color: var(--muted); }
+.log-table .viz-table-scroll { overscroll-behavior-x: contain; }
+.log-table th, .log-table td { white-space: nowrap; padding-right: 14px; }
+/* the date stays while the metrics scroll under it */
+.log-table :is(th, td):first-child { position: sticky; left: 0; z-index: 1; background: var(--bg); }
 .log-table a { color: var(--accent); }
-.log-table td:first-child { white-space: nowrap; }
 
 /* ---------- Revisar aguante ---------- */
 .rv-chips { display: flex; gap: 6px; overflow-x: auto; }

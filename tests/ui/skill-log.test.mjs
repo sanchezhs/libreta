@@ -11,9 +11,7 @@ const today = new Date();
 const daysAgo = (n) => new Date(today.getTime() - n * 86400000).toISOString().slice(0, 10);
 
 let app;
-before(async () => {
-  if (!canRun) return;
-  app = await startApp();
+async function seed(app) {
   const hold = (id, date, variant, seconds, metrics, start_s) =>
     ({ id, date, skill: "handstand", variant, seconds, video: "v", start_s, end_s: start_s + seconds, metrics });
   const holds = [
@@ -26,6 +24,11 @@ before(async () => {
   const q = new URLSearchParams({ kind: "fail", skill: "handstand", video: "v", date: daysAgo(2), start: 8, end: 13, try_start: 9.5, try_end: 11.5 });
   const c = await fetch(`${app.base}/api/clips/${encodeURIComponent("v#f9.5")}?${q}`, { method: "PUT", body: CLIP });
   assert.ok(c.ok, await c.text());
+}
+before(async () => {
+  if (!canRun) return;
+  app = await startApp();
+  await seed(app);
 });
 after(async () => { await app?.close(); });
 
@@ -86,4 +89,23 @@ test("a failed try plays its clip in a sheet", { skip: !canRun }, async () => {
   await app.idle();
   await app.eval(`document.querySelector(".log-fail a").click(); return true`);
   await app.waitFor(`const v = document.querySelector("#sheet video"); return !!v && v.readyState >= 1`);
+});
+
+test("a narrow phone: the table scrolls in its box, never the screen", { skip: !canRun }, async () => {
+  const narrow = await startApp({ width: 340 });
+  try {
+    await seed(narrow);
+    await narrow.open("#/skill/handstand?view=table");
+    await narrow.idle();
+    const look = () => narrow.eval(`const box = document.querySelector(".log-table .viz-table-scroll"), seg = document.querySelector(".log .seg");
+      return { page: document.documentElement.scrollWidth, vw: innerWidth, box: box.scrollWidth > box.clientWidth,
+        seg: Math.round(seg.getBoundingClientRect().width), tabs: Math.round(document.querySelector("nav.tabs").getBoundingClientRect().bottom) }`);
+    const table = await look();
+    assert.equal(table.page, table.vw, JSON.stringify(table));   // nothing wider than the screen
+    assert.ok(table.box, "the table is wider than its box, and scrolls in it");
+    assert.equal(table.tabs, 915, "the tab bar at the bottom of the screen");
+    await narrow.tap("Lista");
+    const seg = await narrow.eval(`return Math.round(document.querySelector(".log .seg").getBoundingClientRect().width)`);
+    assert.equal(seg, table.seg, "Lista | Tabla keep their size");
+  } finally { await narrow.close(); }
 });
