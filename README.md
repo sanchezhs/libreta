@@ -1,8 +1,11 @@
 # Libreta
 
-Registro de entrenos minimalista: rutina fija por días, series `reps × kg`, progresión y semanas de descarga.
+A minimalist workout log: a routine by weekday, sets as `reps × kg` (or time), double
+progression, training blocks that end in a deload week, and handstand holds measured
+from video (files or the live camera). Mainly an Android app (Capacitor, `mobile/`)
+that wraps the PWA in `app/static`; the server is FastAPI + SQLite. The UI is in Spanish.
 
-## Desarrollo
+## Development
 
 ```sh
 uv sync
@@ -10,14 +13,18 @@ uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8090
 uv run pytest            # API and training rules
 node --test tests/js     # front-end rules and architecture
 node --test tests/ui     # flows in headless Chrome (needs Chrome and .venv)
-scripts/deploy.sh        # deploy main (pushed, tests green) to the minipc
+scripts/deploy.sh        # deploy main (pushed, tests green) to the minipc, by hand
 scripts/check-prod.sh    # the real thing: checks on a copy of the server's DB + the live API
 ```
 
-Cada push pasa los tres en GitHub Actions; el servidor solo despliega un commit de `main` con los tests en verde. Detalles en [docs/deploy.md](docs/deploy.md).
+GitHub Actions runs the three suites on every push. Pushing doesn't deploy:
+`scripts/deploy.sh` deploys a pushed commit of `main` once its tests pass. Details in
+[docs/deploy.md](docs/deploy.md). UI design rules (tokens, colours, icons, palettes)
+are in [CLAUDE.md](CLAUDE.md).
 
-Datos en `data/libreta.db` (SQLite) y los clips de aguantes y fallos en `data/clips/`
-(`app/clips.py`: el servidor los comprime a AV1 con ffmpeg). Copia de seguridad: copiar la carpeta `data/`.
+Data lives in `data/libreta.db` (SQLite), and the clips of holds and failed tries in
+`data/clips/` (`app/clips.py`: the server compresses them to AV1 with ffmpeg). Backup:
+copy the `data/` folder.
 
 ## Docker
 
@@ -25,23 +32,25 @@ Datos en `data/libreta.db` (SQLite) y los clips de aguantes y fallos en `data/cl
 docker compose up -d --build   # http://localhost:8090
 ```
 
-## Sin conexión
+## Offline
 
-Un service worker (`app/static/sw.js`, servido en `/sw.js` con una versión calculada
-de los archivos de la app) guarda la app en el móvil y la última respuesta de cada
-pantalla. Los entrenos se crean, se rellenan y se terminan en el móvil y llegan al
-servidor por la cola de guardado (`POST /api/sync`) cuando hay conexión.
+In the browser, a service worker (`app/static/sw.js`, served at `/sw.js` with a version
+computed from the app's files) keeps the app on the phone and the last answer to each
+screen. Workouts are created, filled in and finished on the phone, and reach the server
+through the save queue (`POST /api/sync`) when there is a connection. The Android app
+does the same without the service worker (its files are in the APK).
 
-Los navegadores solo activan service workers en `https://` o en `localhost`.
-Por `http://IP:8090` la app funciona igual, pero sin modo sin conexión.
+Browsers only enable service workers over `https://` or on `localhost`. Over
+`http://IP:8090` the app works the same, but without offline mode.
 
-## Android app (Capacitor, proof of concept)
+## Android app (Capacitor)
 
-`mobile/` wraps the same PWA in a native Android shell. The files in `app/static` go
-inside the APK (no service worker needed); the app talks to the server set in
+`mobile/` wraps the same PWA in a native Android shell; it is the app's main target.
+The files in `app/static` go inside the APK (no service worker needed); the app talks
+to the server set in
 Ajustes → Servidor. Its default comes from `mobile/server.txt` (one line, e.g.
 `https://host:8090`; not in git), read when building. What it adds over the
-PWA, all in `app/static/native.js` (no-ops in the browser):
+PWA, through `app/static/platform/native.js` (no-ops in the browser):
 
 - the stopwatch's targets and the end of the rest fire as exact notifications when the
   screen is off or the app is in the background (scheduled on pause, cancelled on resume);
@@ -64,8 +73,8 @@ PWA, all in `app/static/native.js` (no-ops in the browser):
   The gallery is only read, never written.
 
 Every notification can be turned off in Ajustes → Notificaciones; the reminder is off
-by default. The rest timer (Ajustes → Descanso, off by default) works in the PWA too,
-without the notification.
+by default. The rest timer (Ajustes → Descanso entre series, off by default) works in
+the PWA too, without the notification.
 
 The server must allow the app's origin (CORS for `https://localhost`, in `app/main.py`).
 
@@ -112,7 +121,8 @@ enforces them.
 app/
   main.py          the FastAPI app: puts the API together, serves the PWA and /sw.js
   deps.py          database connection, the client's date, shared types
-  api/             one module per area: home, routine, workouts (+ sync), blocks, holds, lab
+  api/             one module per area: home, routine, workouts (+ sync), blocks, holds,
+                   clips, app updates, lab
   logic/           training rules, one module per area: blocks and deloads, sessions,
                    schedule, suggestions, progress, settings
   schema.sql, db.py
@@ -121,10 +131,11 @@ app/
     core/          dom, formats, navigation, settings on the device (store.js)
     platform/      the Android bridge (native.js), haptics, sound, native pose (pose.js)
     data/          server calls (api.js), save queue (queue.js), open workouts (drafts.js), plan (plan.js)
-    ui/            overlays (toast, sheet, dialog), number pad, charts, theme
+    ui/            overlays (toast, sheet, dialog), number pad, charts, icons, theme and palettes
     features/      workout (sets, records, session, rest, stopwatch), reminder, skills (video, live camera),
                    blocks, update
     views/         one file per screen; views/workout/ holds the workout screen's parts
+                   and the summary shown after finishing it (finish.js)
     app.css        tokens → base → frame → components → one section per screen
     vendor/        MediaPipe model and WASM runtime for the browser (scripts/fetch-mediapipe.sh), not in git
     lab/           posture lab: a test page, not part of the app
@@ -132,5 +143,7 @@ mobile/            Android app (Capacitor): build-www.mjs copies app/static into
                    android/.../pose/ is the native pose plugin (video files, live camera)
 tests/             pytest (API, logic); tests/js unit + architecture (node --test);
                    tests/ui flows in headless Chrome (node --test tests/ui)
-scripts/           import_holds.py (offline analysis CSV), fetch-mediapipe.sh
+scripts/           deploy.sh, check-prod.sh, fetch-mediapipe.sh, import_holds.py (offline analysis CSV)
+docs/              architecture.md (front-end layers), deploy.md (tests and deploys),
+                   blocks-plan.md (the design of training blocks)
 ```
