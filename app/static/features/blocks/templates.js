@@ -12,7 +12,7 @@ const select = (options, value) => h("select", {}, options.map(([v, t]) => h("op
 export function templatesCard(templates, onChanged) {
   return h("section", { class: "card" },
     h("div", {}, h("h3", {}, "Plantillas"),
-      h("p", { class: "muted small", style: "margin:4px 0 0" }, "Rellenan un bloque nuevo. Cambiarlas no cambia los bloques ya creados.")),
+      h("p", { class: "muted small sub" }, "Rellenan un bloque nuevo. Cambiarlas no cambia los bloques ya creados.")),
     h("div", { class: "stack" }, templates.map((t) => h("button", { class: "block-row", onclick: () => openTemplateEditor(t, onChanged) },
       h("strong", {}, t.name),
       h("span", { class: "muted small" }, [`${t.weeks} ${t.weeks === 1 ? "semana" : "semanas"}${t.deload_last ? " con descarga" : ""}`, repsHint(t)].filter(Boolean).join(" · "))))),

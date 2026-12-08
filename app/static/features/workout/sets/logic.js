@@ -1,6 +1,7 @@
 // Entering sets fast: what "+ Serie" copies, which value it offers to change, the
 // quick "3×10 40" syntax, steppers. Pure: plain sets in, plain sets out.
 import { parseDur, parseNum } from "../../../core/format.js";
+import { fold, matchNames } from "../../../core/search.js";
 
 /** Values for a new set of `ex`: a copy of the last set of this workout or, for the
  *  first ones, the deload suggestion or last time's set at that position. When it's
@@ -59,4 +60,23 @@ export function step(value, dir, field, weightStep = 2.5) {
   const onGrid = Math.abs(v / size - Math.round(v / size)) < 1e-9;
   const next = onGrid ? v + dir * size : (dir > 0 ? Math.ceil(v / size) : Math.floor(v / size)) * size;
   return Math.max(0, Math.round(next * 1000) / 1000);
+}
+
+/**
+ * "Añadir ejercicio": what the list shows for what's typed. exercises: [{ name, last_done }].
+ * Nothing typed: the recently done first (latest first, up to `recent`), then the rest
+ * by name. Typed: the exact name, then the matches best first; `create` is the name to
+ * offer as a new exercise when none has exactly that name.
+ * → { recent: [ex], others: [ex], create: string | null }
+ */
+export function pickExercises(query, exercises, recent = 5) {
+  const q = fold(query);
+  if (!q) {
+    const done = exercises.filter((e) => e.last_done).sort((a, b) => b.last_done.localeCompare(a.last_done)).slice(0, recent);
+    return { recent: done, others: exercises.filter((e) => !done.includes(e)), create: null };
+  }
+  const exact = exercises.filter((e) => fold(e.name) === q);
+  const byName = new Map(exercises.map((e) => [e.name, e]));
+  const matches = matchNames(query, exercises.map((e) => e.name), exercises.length).map((n) => byName.get(n));
+  return { recent: [], others: [...exact, ...matches], create: exact.length ? null : query.trim() };
 }

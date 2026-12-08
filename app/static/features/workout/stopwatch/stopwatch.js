@@ -144,7 +144,7 @@ export function openTimer({ name, setNo, targets = [], targetText, prev, resume,
 
   close = sheet(() => [
     h("div", {},
-      h("h2", { style: "margin:0" }, name),
+      h("h2", {}, name),
       h("div", { class: "muted small" }, `Serie ${setNo}`, prev ? ` · la última vez ${fmtDur(prev)}` : "")),
     clock, status, actions,
   ], { variant: "center", label: `Cronómetro: ${name}` });

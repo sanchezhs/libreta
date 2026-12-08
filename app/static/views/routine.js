@@ -4,6 +4,7 @@ import { fmtDur, parseTargets } from "../core/format.js";
 import { api } from "../data/api.js";
 import * as nav from "../core/nav.js";
 import { suggest } from "../ui/suggest.js";
+import { icon } from "../ui/icons.js";
 
 const WEEKDAYS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 
@@ -30,7 +31,7 @@ export async function renderRoutine() {
 
   return [
     h("h1", {}, "Rutina"),
-    days.length ? null : h("p", { class: "muted", style: "margin:0" },
+    days.length ? null : h("p", { class: "muted" },
       "Crea un día por cada entreno de tu semana (p. ej. «Torso A» el miércoles) con sus ejercicios principales."),
     list,
     addBtn,
@@ -87,7 +88,7 @@ function dayView(day, onEdit) {
     day.exercises.length
       ? h("ul", { class: "rt-list" }, day.exercises.map((e) =>
           h("li", {}, h("span", { class: "rt-name" }, e.name), h("span", { class: "rt-target" }, fmtTarget(e)))))
-      : h("p", { class: "muted small", style: "margin:0" }, "Sin ejercicios todavía."),
+      : h("p", { class: "muted small" }, "Sin ejercicios todavía."),
   ];
 }
 
@@ -131,14 +132,14 @@ function dayEditor(day, card, { cancel }) {
       // [  3  ]  ×  [ 8-10      ]   ↑ ↓      (reads like the target: 3 × 8-10)
       return h("div", { class: "ex-edit" },
         h("div", { class: "ex-name" }, n, kind,
-          h("button", { class: "ghost danger icon", "aria-label": `Quitar ${e.name}`, onclick: () => { state.exercises.splice(i, 1); markDirty(); drawExercises(); } }, "✕")),
+          h("button", { class: "ghost danger icon", "aria-label": `Quitar ${e.name}`, onclick: () => { state.exercises.splice(i, 1); markDirty(); drawExercises(); } }, icon("close"))),
         h("div", { class: "ex-meta" },
           h("label", {}, h("span", {}, "Series"), sets),
           h("span", { class: "x", "aria-hidden": "true" }, "×"),
           h("label", {}, h("span", {}, timed ? "Tiempo objetivo" : "Reps objetivo"), reps),
           h("div", { class: "moves" },
-            h("button", { class: "ghost", "aria-label": `Subir ${e.name}`, disabled: i === 0, onclick: () => move(-1) }, "↑"),
-            h("button", { class: "ghost", "aria-label": `Bajar ${e.name}`, disabled: i === state.exercises.length - 1, onclick: () => move(1) }, "↓"))),
+            h("button", { class: "ghost", "aria-label": `Subir ${e.name}`, disabled: i === 0, onclick: () => move(-1) }, icon("up", 18)),
+            h("button", { class: "ghost", "aria-label": `Bajar ${e.name}`, disabled: i === state.exercises.length - 1, onclick: () => move(1) }, icon("down", 18)))),
         suggest(n, { names: () => otherNames(e) }));
     }));
   };

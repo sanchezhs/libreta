@@ -36,7 +36,7 @@ export async function renderBlocks() {
     h("section", { class: "card" },
       h("div", {},
         h("h2", {}, "Bloques de entrenamiento"),
-        h("p", { class: "muted small", style: "margin:4px 0 0" },
+        h("p", { class: "muted small sub" },
           "Unas semanas con un objetivo, terminadas en una semana de descarga que la app planifica. Son opcionales: la rutina no cambia, y sin bloque no hay descargas programadas.")),
       h("button", { class: "primary block", onclick: () => edit(null) }, "Nuevo bloque")),
     section("Ahora", g.current ? [g.current] : [], "en curso"),

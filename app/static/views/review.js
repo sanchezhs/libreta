@@ -33,7 +33,7 @@ function summary(skill, spec, hold, all) {
   const anyRef = spec.summary.some((m) => m.better && typical(all, hold, m.key) != null);
   return h("section", { class: "card" },
     h("div", { class: "row between" },
-      h("h2", { style: "margin:0" }, `Este aguante · ${secs(hold.seconds)}`),
+      h("h2", {}, `Este aguante · ${secs(hold.seconds)}`),
       anyRef ? h("span", { class: "muted small" }, "vs. tu típico") : null),
     h("div", { class: "rv-sum" }, spec.summary.map((m) => {
       const v = valueOf(hold, m.key);
@@ -46,7 +46,7 @@ function summary(skill, spec, hold, all) {
         h("span", { class: `rv-c${better ? " better" : ""}` },
           m.note || (ref == null ? "" : `${better ? "✓ " : ""}típico ${m.format(ref)}`)));
     })),
-    anyRef ? h("p", { class: "muted small", style: "margin:0" },
+    anyRef ? h("p", { class: "muted small" },
       `Típico: la mediana de tus aguantes ${(skill.variants[hold.variant]?.label || hold.variant).toLowerCase()} de las 4 semanas hasta ese día.`) : null);
 }
 
@@ -107,9 +107,9 @@ function angleChart(skill, spec, hold, frameMetrics, span, player) {
   tl.addEventListener("pointerdown", (e) => { clock.pause(); tl.setPointerCapture(e.pointerId); fromPointer(e); });
   tl.addEventListener("pointermove", (e) => { if (tl.hasPointerCapture(e.pointerId)) fromPointer(e); });
   return h("section", { class: "card" },
-    h("div", { class: "row between" }, h("h2", { style: "margin:0" }, spec.chart.label), h("span", { class: "muted small" }, "toca para saltar")),
+    h("div", { class: "row between" }, h("h2", {}, spec.chart.label), h("span", { class: "muted small" }, "toca para saltar")),
     tl,
-    h("p", { class: "muted small", style: "margin:0" }, spec.chart.help));
+    h("p", { class: "muted small" }, spec.chart.help));
 }
 
 export async function renderReview(id) {
@@ -121,7 +121,7 @@ export async function renderReview(id) {
     .sort((a, b) => a.start_s - b.start_s);
 
   const header = h("div", {},
-    h("h1", { style: "margin:0" }, `${SKILLS[hold.skill] ? variantName(skill, hold.variant) : skill.name} · ${fmtDate(hold.date, { day: "numeric", month: "short" })}`),
+    h("h1", {}, `${SKILLS[hold.skill] ? variantName(skill, hold.variant) : skill.name} · ${fmtDate(hold.date, { day: "numeric", month: "short" })}`),
     h("div", { class: "muted small" }, [hold.video, siblings.length > 1 ? `${siblings.length} aguantes en el vídeo` : null].filter(Boolean).join(" · ")),
     SKILLS[hold.skill] ? typePicker(skill, hold) : null);
   const chips = siblings.length > 1 ? h("div", { class: "rv-chips" }, siblings.map((x, i) => h("button", {
@@ -145,7 +145,7 @@ export async function renderReview(id) {
   const view = [
     header, chips,
     player.modes,
-    stage.hasClip ? null : h("p", { class: "muted small", style: "margin:0" },
+    stage.hasClip ? null : h("p", { class: "muted small" },
       "El clip de este aguante aún no está en el servidor (el móvil lo sube cuando tiene conexión): de momento, solo el esqueleto."),
     player.frame(stage.el),
     h("div", { class: "rv-live" }, spec.live.map((m) => h("div", {}, h("span", {}, m.label), live[m.key]))),

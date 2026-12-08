@@ -73,7 +73,7 @@ export async function renderSkillLog(slug, query) {
         h("span", { class: "muted small" }, [nHolds || !nFails ? plural(nHolds, "aguante", "aguantes") : null,
           nFails ? plural(nFails, "fallo", "fallos") : null].filter(Boolean).join(" · ")),
         h("label", { class: "row log-sort" }, h("span", { class: "muted small" }, "Ordenar"), sortSel)),
-      fails === null && !table ? h("p", { class: "muted small", style: "margin:0" }, "Sin conexión: faltan los fallos.") : null,
+      fails === null && !table ? h("p", { class: "muted small" }, "Sin conexión: faltan los fallos.") : null,
       !shown.length ? h("p", { class: "empty" }, entries.length ? "Nada con estos filtros." : "Aún no hay aguantes.")
         : table ? logTable(skill, shown)
         : logList(skill, shown, { recIds, byDay: state.sort === "recent" }),
@@ -81,5 +81,5 @@ export async function renderSkillLog(slug, query) {
   }
   draw();
 
-  return [h("h1", { style: "margin:0" }, skill.name), body];
+  return [h("h1", {}, skill.name), body];
 }

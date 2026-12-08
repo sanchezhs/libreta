@@ -1,5 +1,6 @@
 // Small shared UI pieces: toast, help behind ⓘ, bottom sheet, confirmation dialog.
 import { h } from "../core/dom.js";
+import { icon } from "./icons.js";
 
 /**
  * A short message at the bottom. With { action, onAction } it carries a button (e.g.
@@ -29,14 +30,14 @@ export function withHelp(title, text, key) {
   const k = `libreta.help.${key}`;
   let open = false;
   try { open = localStorage.getItem(k) === "1"; } catch {}
-  const p = h("p", { class: "muted small help-text", style: "margin:0" }, text);
+  const p = h("p", { class: "muted small help-text" }, text);
   p.hidden = !open;
   const btn = h("button", { class: "info", "aria-label": `Qué es: ${typeof title === "string" ? title : key}`, "aria-expanded": String(open),
     onclick: () => {
       open = !open; p.hidden = !open; btn.setAttribute("aria-expanded", String(open));
       try { localStorage.setItem(k, open ? "1" : "0"); } catch {}
-    } }, "i");
-  return [h("div", { class: "row between nowrap" }, typeof title === "string" ? h("h2", { style: "margin:0" }, title) : title, btn), p];
+    } }, icon("info", 16));
+  return [h("div", { class: "row between nowrap" }, typeof title === "string" ? h("h2", {}, title) : title, btn), p];
 }
 
 // Bottom sheet. It gets its own history entry, so the phone's back button/gesture

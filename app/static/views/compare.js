@@ -53,7 +53,7 @@ export async function renderCompare(slug, query) {
   const pair = skill.review && skill.detector
     ? comparePair(all, { a: q.get("a"), b: q.get("b"), variant: q.get("tipo"), main: skill.main }) : null;
   if (!pair) {
-    return [h("h1", { style: "margin:0" }, skill.name),
+    return [h("h1", {}, skill.name),
       h("p", { class: "empty" }, "Para comparar hacen falta dos aguantes del mismo tipo analizados con su esqueleto.")];
   }
 
@@ -122,7 +122,7 @@ export async function renderCompare(slug, query) {
 
   player.clock.seek(0);   // both at the start of their hold
   return [
-    h("h1", { style: "margin:0" }, variantName(skill, pair.variant)),
+    h("h1", {}, variantName(skill, pair.variant)),
     chips,
     player.modes,
     player.frame(h("div", { class: "cmp" },

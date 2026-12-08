@@ -7,7 +7,7 @@ import { fmtBest, fmtDayMonth, fmtGoal, fmtRange, repsHint, weekLabel, weekSegme
 function reviewCard(due, onSkip) {
   return h("section", { class: "card block-review-due" },
     h("div", {}, h("div", { class: "eyebrow" }, "Bloque terminado"), h("h3", { class: "block-name" }, due.name)),
-    h("p", { class: "muted small", style: "margin:0" }, `${fmtRange(due.start_date, due.end_date)}. Mira cómo ha ido cada ejercicio y, si quieres, apunta qué cambiarías.`),
+    h("p", { class: "muted small" }, `${fmtRange(due.start_date, due.end_date)}. Mira cómo ha ido cada ejercicio y, si quieres, apunta qué cambiarías.`),
     h("div", { class: "row" },
       h("a", { class: "btn primary", href: `#/bloques/${due.id}` }, "Ver resumen"),
       h("button", { class: "ghost", onclick: onSkip }, "Ahora no")));

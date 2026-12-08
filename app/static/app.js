@@ -10,6 +10,7 @@ import { initRest, showRestIdle } from "./features/workout/rest/rest.js";
 import { initClips } from "./features/skills/clips.js";
 import { renderHome, savedHome } from "./views/home.js";
 import { renderWorkout } from "./views/workout/workout.js";
+import { renderFinish } from "./views/workout/finish.js";
 import { renderHistory, renderExercise } from "./views/history.js";
 import { renderRoutine } from "./views/routine.js";
 import { renderSettings } from "./views/settings.js";
@@ -25,6 +26,7 @@ import { renderSkillLog } from "./views/skill-log.js";
 const routes = [
   [/^#?\/?$/, "home", () => renderHome(), null, savedHome],
   [/^#\/w\/([\w-]+)$/, "home", (m) => renderWorkout(m[1]), "#/"],
+  [/^#\/hecho\/([\w-]+)$/, "home", (m) => renderFinish(m[1]), "#/"],
   [/^#\/progreso\/(\d+)$/, "progreso", (m) => renderProgress(Number(m[1])), "#/progreso"],
   [/^#\/progreso$/, "progreso", () => renderProgress(null), null],
   [/^#\/aguante\/(.+)$/, "progreso", (m) => renderReview(decodeURIComponent(m[1])), "#/progreso"],

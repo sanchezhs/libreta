@@ -37,7 +37,12 @@ class ExerciseNew(ExerciseRename):
 def get_routine(conn=Depends(get_conn)):
     return {"days": logic.routine_days(conn),
             "exercises": [dict(r) for r in conn.execute(
-                "SELECT id, name, kind, skill, skill_variant FROM exercise WHERE archived = 0 ORDER BY name")]}
+                # last_done: the latest day with a set of it, so adding one in a workout
+                # can offer the ones you do first
+                "SELECT id, name, kind, skill, skill_variant, "
+                "(SELECT MAX(w.date) FROM set_entry s JOIN workout w ON w.id = s.workout_id"
+                " WHERE s.exercise_id = exercise.id) AS last_done "
+                "FROM exercise WHERE archived = 0 ORDER BY name")]}
 
 
 def _exercise_id(conn, item: DayExerciseIn) -> int:

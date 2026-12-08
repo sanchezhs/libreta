@@ -1,7 +1,7 @@
 import * as nav from "../core/nav.js";
 import { toT } from "../ui/charts.js";
 import { h } from "../core/dom.js";
-import { sheet, toast } from "../ui/overlays.js";
+import { sheet, toast, withHelp } from "../ui/overlays.js";
 import { fmtDate, fmtKg, fmtSet, isFilled, parseISO, todayISO, unitOf } from "../core/format.js";
 import { api, savedJSON, uuid } from "../data/api.js";
 import { flush, isQueued, openDrafts, queueFinish, queueStart } from "../data/queue.js";
@@ -14,6 +14,7 @@ import { updateBanner } from "../features/update/update.js";
 import { requestPractice } from "../features/skills/practice.js";
 import { nativePose } from "../features/skills/analysis/engine.js";
 import { blockCards } from "../features/blocks/home-card.js";
+import { icon } from "../ui/icons.js";
 
 const LETTERS = ["L", "M", "X", "J", "V", "S", "D"];
 const STATUS_TEXT = {
@@ -118,7 +119,7 @@ function dueCard(data) {
   if (due.kind === "open") {
     card.append(
       h("div", { class: "eyebrow" }, "Entreno en curso"),
-      h("h2", { style: "font-size:1.6rem" }, due.workout.name),
+      h("h2", { class: "hero-title" }, due.workout.name),
       h("a", { class: "btn primary", href: `#/w/${due.workout.id}` }, "Continuar entreno"));
     return card;
   }
@@ -126,8 +127,8 @@ function dueCard(data) {
     const d = due.day;
     card.append(
       h("div", { class: "eyebrow" }, "Hoy toca"),
-      h("h2", { style: "font-size:1.6rem" }, d.name),
-      d.exercises.length ? h("p", { class: "muted", style: "margin:0" }, d.exercises.join(" · ")) : null,
+      h("h2", { class: "hero-title" }, d.name),
+      d.exercises.length ? h("p", { class: "muted" }, d.exercises.join(" · ")) : null,
       h("button", { class: "primary block", onclick: () => start(d.id) }, "Empezar entreno"),
       h("div", {}, otherBtn));
     return card;
@@ -135,9 +136,9 @@ function dueCard(data) {
   const next = due.next;
   card.append(
     h("div", { class: "eyebrow" }, (due.kind === "done" ? "Entreno de hoy hecho ✓" : "Hoy descanso") + (next ? " · próximo entreno" : "")),
-    next ? h("h2", { style: "font-size:1.6rem" }, next.name) : h("h2", {}, "Nada programado"),
-    next ? h("p", { class: "muted", style: "margin:0" }, next.in_days === 1 ? "Mañana" : `El ${next.weekday}`) : null,
-    next?.exercises?.length ? h("p", { class: "muted small", style: "margin:0" }, next.exercises.join(" · ")) : null,
+    next ? h("h2", { class: "hero-title" }, next.name) : h("h2", {}, "Nada programado"),
+    next ? h("p", { class: "muted" }, next.in_days === 1 ? "Mañana" : `El ${next.weekday}`) : null,
+    next?.exercises?.length ? h("p", { class: "muted small" }, next.exercises.join(" · ")) : null,
     h("div", {}, otherBtn));
   return card;
 }
@@ -168,7 +169,7 @@ function staleRows(data) {
   if (!data.stale.length) return null;
   return h("div", { class: "due-extra" },
     data.stale.map((w) => h("div", { class: "row between" },
-      h("span", {}, h("span", { class: "warn small" }, "⚠ Sin terminar: "), h("strong", {}, w.name),
+      h("span", {}, h("span", { class: "warn small warn-tag" }, icon("alert", 16), "Sin terminar: "), h("strong", {}, w.name),
         h("span", { class: "muted small" }, ` · ${fmtDate(w.date, { weekday: "long", day: "numeric" })}`,
           w.n_sets ? "" : " · vacío")),
       h("div", { class: "row", style: "gap:0" },
@@ -222,8 +223,8 @@ function deloadNote(data) {
   if (dl.this_week) {
     return h("div", { class: "due-extra deload-note" },
       h("div", {},
-        h("strong", { style: "color:var(--deload)" }, "Semana de descarga"),
-        h("p", { class: "small", style: "margin:4px 0 0;color:var(--text-2)" },
+        h("strong", { class: "deload-text" }, "Semana de descarga"),
+        h("p", { class: "small sub text-2" },
           "Haz la mitad de series con el peso de siempre y quédate lejos del fallo. Cada ejercicio te sugiere qué hacer.")),
       h("div", {}, h("button", { class: "ghost small", style: "padding:0", onclick: () => toggle(false) }, "Posponer a la semana que viene")));
   }
@@ -269,7 +270,7 @@ function dayMenu(d, data) {
   sheet((close) => {
     const items = [h("h2", {}, `${d.label.charAt(0).toUpperCase() + d.label.slice(1)} · ${STATUS_TEXT[d.status]}`)];
     for (const w of d.workouts) items.push(h("button", { class: "block", onclick: () => close(`#/w/${w.id}`) }, `Ver ${w.name}`));
-    if (d.scheduled.length) items.push(h("p", { class: "muted", style: "margin:0" }, "Programado: " + d.scheduled.map((s) => s.name).join(", ")));
+    if (d.scheduled.length) items.push(h("p", { class: "muted" }, "Programado: " + d.scheduled.map((s) => s.name).join(", ")));
     const set = async (kind) => {
       await api(`/api/days/${d.date}`, { method: "PUT", body: { kind } });
       await close(); renderHomeAgain();
@@ -301,16 +302,19 @@ function progressCard(data, skills) {
     }
     // [ name ..................... ↑ 12,5 kg ]
     // [ 8×52,5 kg            ~~~sparkline~~~ ]
+    // the value first: the name is its label
     return h("a", { class: "prog", href: `#/progreso/${p.exercise_id}` },
       h("span", { class: "name" }, p.name),
       delta,
-      h("span", { class: "muted small num" }, last ? `${fmtSet(last.best)}${unitOf([last.best])}` : "Sin datos aún"),
+      last ? h("span", { class: "prog-value num" }, `${fmtSet(last.best)}${unitOf([last.best])}`)
+        : h("span", { class: "muted small" }, "Sin datos aún"),
       sparkline(p.points, 96, 24));
   });
   return h("section", { class: "card" },
-    h("div", {},
-      h("h3", {}, "Progresión"),
-      h("p", { class: "muted small", style: "margin:2px 0 0" }, "Mejor serie de la última sesión y cambio de la serie principal en ~4 semanas (más peso, o más reps con el mismo), sin descargas.")),
-    rows.length ? h("div", {}, rows) : h("p", { class: "empty" }, "Añade ejercicios a tu rutina."),
+    h("div", {}, withHelp(h("h3", {}, "Progresión"),
+      "Mejor serie de la última sesión y cambio de la serie principal en ~4 semanas (más peso, o más reps con el mismo), sin descargas.",
+      "home-progress")),
+    rows.length ? h("div", {}, rows)
+      : h("div", { class: "empty" }, h("p", {}, "Aún no hay ejercicios en tu rutina."), h("a", { class: "btn", href: "#/rutina" }, "Editar rutina")),
     skills);
 }

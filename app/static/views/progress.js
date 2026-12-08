@@ -6,6 +6,7 @@ import { columnChart, dataTable, lineChart, toT } from "../ui/charts.js";
 import { drawSkill } from "../features/skills/skill-card.js";
 import { SKILLS, skillOf } from "../features/skills/skills.js";
 import { blockBands } from "../features/blocks/logic.js";
+import { icon } from "../ui/icons.js";
 
 const RANGES = [["1m", "1 mes", 31], ["3m", "3 meses", 92], ["6m", "6 meses", 183], ["1a", "1 año", 366], ["todo", "Todo", null]];
 const SERIES = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)"];
@@ -205,7 +206,7 @@ function drawCompare(card, data, state, from) {
     const e = candidates.find((x) => x.id === id);
     return h("span", { class: "chip toggle on removable" },
       h("i", { class: "key", style: `background:${SERIES[i]}` }), e.name,
-      h("button", { "aria-label": `Quitar ${e.name}`, onclick: () => toggle(id) }, "×"));
+      h("button", { "aria-label": `Quitar ${e.name}`, onclick: () => toggle(id) }, icon("close", 16)));
   }));
   const add = chosen.length < 4 ? h("select", { "aria-label": "Añadir ejercicio a la comparación",
     onchange: (ev) => { if (ev.target.value) toggle(Number(ev.target.value)); } },
@@ -252,7 +253,7 @@ function drawWeeks(card, data, from) {
   const avg = weeks.filter((w) => !w.deload && w.sets).reduce((a, w, _, arr) => a + w.sets / arr.length, 0);
   card.replaceChildren(
     h("h2", {}, "Constancia"),
-    h("p", { class: "muted small", style: "margin:0" },
+    h("p", { class: "muted small" },
       `Series apuntadas por semana${avg ? ` · media ${Math.round(avg)} en semanas normales` : ""}.`),
     columnChart(weeks.map((w) => ({ t: toT(w.week_start), v: w.sets, cls: w.deload ? "deload" : "",
       note: `${w.workouts} entrenos${w.deload ? " · descarga" : ""}` })),

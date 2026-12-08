@@ -4,6 +4,7 @@ import { h } from "../../core/dom.js";
 import { sheet, toast } from "../../ui/overlays.js";
 import { api } from "../../data/api.js";
 import { applyTemplate, deloadStart, endOf, fmtDayMonth, fmtRange, formFrom, mondays, toBody } from "./logic.js";
+import { icon } from "../../ui/icons.js";
 
 const WEEKDAY = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 const mondayLabel = (iso) => `${WEEKDAY[1]} ${fmtDayMonth(iso)}${iso.slice(0, 4) !== String(new Date().getFullYear()) ? ` ${iso.slice(0, 4)}` : ""}`;
@@ -51,7 +52,7 @@ export function openBlockEditor({ block, templates, exercises, start, today, onS
       (v) => { f.load_factor = Number(v); });
     const goalText = h("textarea", { rows: 2, maxlength: 500, placeholder: "Qué buscas con este bloque" }, f.goal || "");
     goalText.addEventListener("input", () => { f.goal = goalText.value; });
-    const dates = h("p", { class: "muted small", style: "margin:0" });
+    const dates = h("p", { class: "muted small" });
     const summary = () => {
       const end = endOf(f.start_date, f.weeks);
       dates.textContent = `${fmtRange(f.start_date, end)}` +
@@ -87,7 +88,7 @@ export function openBlockEditor({ block, templates, exercises, start, today, onS
         text(g.reps ?? "", (v) => { g.reps = v; }, { inputmode: "numeric", placeholder: kind === "time" ? "seg" : "reps",
           "aria-label": kind === "time" ? "Segundos" : "Repeticiones", class: "goal-num" }),
         h("button", { type: "button", class: "ghost icon", "aria-label": "Quitar objetivo",
-          onclick: () => { f.goals.splice(i, 1); drawGoals(); } }, "×"));
+          onclick: () => { f.goals.splice(i, 1); drawGoals(); } }, icon("close", 18)));
     }));
     drawGoals();
     const addGoal = h("button", { type: "button", class: "ghost small", style: "justify-self:start",

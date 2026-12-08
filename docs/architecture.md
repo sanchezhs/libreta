@@ -55,7 +55,7 @@ comparison; `log-list.js`: a skill's holds and failed tries as a list or a table
 its log screen, `views/skill-log.js`), `blocks` (training blocks:
 Inicio card, editor), `update`. The parts of `workout` are one feature, so they may
 import each other; the screen itself stays in `views/workout/`, because it also wires
-in skills and blocks. Generic pieces they use: `ui/numpad.js`, `ui/overlays.js`,
+in skills and blocks. Generic pieces they use: `ui/numpad.js`, `ui/overlays.js`, `ui/icons.js`,
 `platform/haptics.js`, `platform/sound.js`.
 
 - **Rules go in `logic.js`**, written as functions of plain data (a workout, an

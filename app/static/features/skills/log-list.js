@@ -21,7 +21,7 @@ export function playFail(clip) {
   const close = sheet(() => [
     h("h2", {}, `Fallo · ${short(clip.date)}`),
     v,
-    h("p", { class: "muted small", style: "margin:0" }, `${clip.video}, en el vídeo ${Math.floor(at / 60)}:${String(Math.floor(at % 60)).padStart(2, "0")}`),
+    h("p", { class: "muted small" }, `${clip.video}, en el vídeo ${Math.floor(at / 60)}:${String(Math.floor(at % 60)).padStart(2, "0")}`),
   ], { label: "Fallo" });
   close.closed.then(() => { v.pause(); v.removeAttribute("src"); v.load(); });
 }

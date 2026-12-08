@@ -1,7 +1,8 @@
 import * as nav from "../../core/nav.js";
 import { h } from "../../core/dom.js";
 import { confirmDialog, sheet, toast } from "../../ui/overlays.js";
-import { fmtDate, fmtDur, isFilled, todayISO } from "../../core/format.js";
+import { fmtDate, fmtDay, isFilled, todayISO } from "../../core/format.js";
+import { fold } from "../../core/search.js";
 import { api, OfflineError, uuid } from "../../data/api.js";
 import { flush, pendingOps, queueFinish, queuePut } from "../../data/queue.js";
 import { dropDraft, getDraft, putDraft } from "../../data/drafts.js";
@@ -9,9 +10,13 @@ import { runningTimer } from "../../features/workout/stopwatch/stopwatch.js";
 import { showRestIdle } from "../../features/workout/rest/rest.js";
 import { reminderDone } from "../../features/reminder/reminder.js";
 import { exerciseCard } from "./exercise-card.js";
-import { comparable, compareSets, refSet } from "../../features/workout/records/logic.js";
+import { workoutSummary } from "../../features/workout/session/summary.js";
+import { pickExercises } from "../../features/workout/sets/logic.js";
 import { doneSet, setDone } from "../../features/workout/session/done.js";
 import { sessionBar } from "./session-bar.js";
+import { summaryTiles } from "./summary.js";
+import { showFinish } from "./finish.js";
+import { icon } from "../../ui/icons.js";
 import { skillExercise, takePractice } from "../../features/skills/practice.js";
 
 export async function renderWorkout(wid) {
@@ -45,7 +50,8 @@ export async function renderWorkout(wid) {
           } catch (e) { toast(e.message); return; }
           rerender(wid);
         },
-      }, h("span", { class: "switch-label" }, "Descarga"), h("span", { class: "switch-track", "aria-hidden": "true" }, h("span", { class: "switch-thumb" })))),
+      }, h("span", { class: "switch-label" }, "Descarga"), h("span", { class: "switch-track", "aria-hidden": "true" }, h("span", { class: "switch-thumb" }))),
+      h("button", { class: "icon ghost w-menu", "aria-label": "Opciones del entreno", onclick: () => workoutMenu(w) }, icon("more", 22))),
     w.status === "done" ? summary(w) : null);
   root.append(header);
 
@@ -82,35 +88,14 @@ export async function renderWorkout(wid) {
         queueFinish(wid);
         dropDraft(wid);
         const sent = await flush();
-        toast(empty ? "Entreno vacío descartado"
-          : sent ? "Entreno terminado 💪" : "Entreno terminado 💪 Se enviará cuando haya conexión.");
-        nav.replace("#/");
+        if (empty) { toast("Entreno vacío descartado"); nav.replace("#/"); return; }
+        showFinish(w, { sent });
       },
     }, "Terminar entreno"));
   }
   const practice = w.status === "open" ? takePractice() : null;
   if (practice) setTimeout(() => practise(w, practice));
 
-  root.append(h("button", {
-    class: "ghost danger block", onclick: async () => {
-      const n = w.exercises.reduce((a, e) => a + e.sets.filter(isFilled).length, 0);
-      const ok = await confirmDialog({
-        title: "¿Eliminar este entreno?",
-        message: `Se borrará «${w.name}» del ${fmtDate(w.date, { day: "numeric", month: "long" })}${n ? ` con sus ${n} series` : ""}. No se puede deshacer.`,
-        confirmText: "Eliminar", danger: true,
-      });
-      if (!ok) return;
-      await flush();
-      try {
-        await api(`/api/workouts/${wid}`, { method: "DELETE" });
-      } catch (e) {
-        if (e instanceof OfflineError) { toast("Sin conexión: para eliminar necesitas internet."); return; }
-        throw e;
-      }
-      dropDraft(wid);
-      nav.back("#/");
-    },
-  }, "Eliminar entreno"));
   return root;
 }
 
@@ -119,22 +104,39 @@ function rerender() { nav.refresh(); }
 
 /** Finished workout: what you did, at a glance. */
 function summary(w) {
-  const filled = w.exercises.flatMap((e) => e.sets.filter(isFilled).map((s) => ({ s, e })));
-  const volume = filled.reduce((a, { s, e }) => a + (e.kind !== "time" && s.reps && s.weight_kg ? s.reps * s.weight_kg : 0), 0);
-  const better = w.exercises.filter((e) => comparable(w, e) && e.sets.filter(isFilled).some((s) => compareSets(s, refSet(e, s), e.kind === "time") > 0));
-  const mins = w.started_at && w.finished_at ? Math.round((new Date(w.finished_at) - new Date(w.started_at)) / 60000) : null;
-  const holds = filled.filter(({ s }) => s.id.startsWith("v:"));
-  const tile = (label, value) => h("div", { class: "sum-tile" }, h("span", {}, label), h("strong", {}, value));
-  const tiles = [
-    mins != null && mins > 0 && mins < 6 * 60 ? tile("Duración", mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${String(mins % 60).padStart(2, "0")}`) : null,
-    tile("Series", String(filled.length)),
-    volume ? tile("Volumen", `${Math.round(volume).toLocaleString("es-ES")} kg`) : null,
-    !w.is_deload ? tile("Mejoras", `${better.length} de ${w.exercises.filter((e) => e.sets.some(isFilled)).length} ejercicios`) : null,
-    holds.length ? tile("Aguantes", `${holds.length} · mejor ${fmtDur(Math.max(...holds.map(({ s }) => s.seconds || 0)))}`) : null,
-  ].filter(Boolean);
-  return h("div", { class: "stack", style: "gap:8px; margin-top:12px" },
-    h("div", { class: "sum-tiles" }, tiles),
-    better.length ? h("div", { class: "muted small" }, "↑ mejor que la última vez en ", better.map((e) => e.name).join(", ")) : null);
+  const sum = workoutSummary(w);
+  return h("div", { class: "stack", style: "margin-top:12px" },
+    summaryTiles(sum, w),
+    sum.improved.length ? h("div", { class: "muted small" }, "↑ mejor que la última vez en ", sum.improved.map((e) => e.name).join(", ")) : null);
+}
+
+// The workout's ⋯ menu: for now only deleting it (kept away from "Terminar entreno").
+function workoutMenu(w) {
+  sheet((close) => [
+    h("h2", {}, w.name),
+    h("button", { class: "block danger", onclick: async () => { await close(); deleteWorkout(w); } }, icon("trash"), "Eliminar entreno"),
+    h("button", { class: "ghost block", onclick: () => close() }, "Cerrar"),
+  ]);
+}
+
+async function deleteWorkout(w) {
+  const wid = w.id;
+  const n = w.exercises.reduce((a, e) => a + e.sets.filter(isFilled).length, 0);
+  const ok = await confirmDialog({
+    title: "¿Eliminar este entreno?",
+    message: `Se borrará «${w.name}» del ${fmtDate(w.date, { day: "numeric", month: "long" })}${n ? ` con sus ${n} series` : ""}. No se puede deshacer.`,
+    confirmText: "Eliminar", danger: true,
+  });
+  if (!ok) return;
+  await flush();
+  try {
+    await api(`/api/workouts/${wid}`, { method: "DELETE" });
+  } catch (e) {
+    if (e instanceof OfflineError) { toast("Sin conexión: para eliminar necesitas internet."); return; }
+    throw e;
+  }
+  dropDraft(wid);
+  nav.back("#/");
 }
 
 
@@ -202,22 +204,37 @@ async function addExercise(w) {
     rerender();
   };
   const timedBox = h("input", { type: "checkbox" });
+  const candidates = exercises.filter((e) => !inWorkout.has(e.id));
+  const already = (name) => w.exercises.some((e) => fold(e.name) === fold(name));
+  // Nothing typed: the ones done lately first. Typing filters the list; a name that
+  // isn't there yet can be created.
   sheet((close) => {
-    const input = h("input", { placeholder: "Nombre del ejercicio", "aria-label": "Nombre del ejercicio" });
+    const input = h("input", { type: "search", placeholder: "Buscar o crear ejercicio", "aria-label": "Buscar o crear ejercicio",
+      enterkeyhint: "go", autocomplete: "off" });
+    const results = h("div", { class: "pick" });
+    let first = null;
+    const item = (e) => h("button", { type: "button", class: "pick-item", onclick: () => add(e, close) },
+      h("span", { class: "pick-name" }, e.name), e.last_done ? h("span", { class: "muted small num" }, fmtDay(e.last_done)) : null);
+    const draw = () => {
+      const { recent, others } = pickExercises(input.value, candidates);
+      let { create } = pickExercises(input.value, exercises);   // a name no exercise has yet
+      if (create && already(create)) create = null;
+      first = recent[0] || others[0] || (create ? { name: create } : null);
+      results.replaceChildren(
+        create ? h("div", { class: "pick-create" },
+          h("button", { type: "button", class: "block", onclick: () => add({ name: create }, close) }, `+ Crear «${create}»`),
+          h("label", { class: "check" }, timedBox, "Es de tiempo (plancha, isométricos…)")) : null,
+        recent.length ? [h("div", { class: "eyebrow" }, "Recientes"), ...recent.map(item)] : null,
+        others.length ? [recent.length ? h("div", { class: "eyebrow" }, "Todos") : null, ...others.map(item)] : null,
+        !create && !recent.length && !others.length
+          ? h("p", { class: "muted small" }, input.value.trim() ? "Ya está en este entreno." : "Ya están todos en este entreno.") : null);
+    };
+    input.addEventListener("input", draw);
+    draw();
     return [
       h("h2", {}, "Añadir ejercicio"),
-      h("form", {
-        class: "row", onsubmit: (e) => {
-          e.preventDefault();
-          const name = input.value.trim();
-          if (!name) return;
-          const known = exercises.find((x) => x.name.toLowerCase() === name.toLowerCase());
-          add(known || { name }, close);
-        },
-      }, input, h("button", { class: "primary", type: "submit" }, "Añadir")),
-      h("label", { class: "check" }, timedBox, "Nuevo ejercicio de tiempo (plancha, isométricos…)"),
-      ...exercises.filter((e) => !inWorkout.has(e.id)).map((e) =>
-        h("button", { class: "block", onclick: () => add(e, close) }, e.name)),
+      h("form", { onsubmit: (e) => { e.preventDefault(); if (first) add(first, close); } }, input),
+      results,
     ];
   });
 }

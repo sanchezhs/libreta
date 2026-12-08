@@ -17,7 +17,7 @@ import { setEntrySettings, setSetEntrySettings } from "../features/workout/sets/
 import { hapticSettings, setHapticSettings } from "../platform/haptics.js";
 import { FOLDERS, LENSES, QUALITIES, liveSettings, setLiveSettings, videoFolder } from "../features/skills/settings.js";
 
-const intro = (title, text) => h("div", {}, h("h2", {}, title), h("p", { class: "muted small", style: "margin:4px 0 0" }, text));
+const intro = (title, text) => h("div", {}, h("h2", {}, title), h("p", { class: "muted small sub" }, text));
 const check = (label, on, onchange, hint) => {
   const box = h("input", { type: "checkbox", checked: on });
   box.addEventListener("change", () => onchange(box.checked, box));
@@ -136,7 +136,7 @@ function serverCard() {
   return h("section", { class: "card" },
     h("div", {},
       h("h2", {}, "Servidor"),
-      h("p", { class: "muted small", style: "margin:4px 0 0" }, "Dónde se guardan los entrenos. Con Tailscale activo en el móvil.")),
+      h("p", { class: "muted small sub" }, "Dónde se guardan los entrenos. Con Tailscale activo en el móvil.")),
     h("label", { class: "field" }, "Dirección", input),
     h("button", { onclick: save }, "Guardar"),
     versionRow());
@@ -193,7 +193,7 @@ export async function renderSettings() {
     h("section", { class: "card" },
       h("div", {},
         h("h2", {}, "Tema"),
-        h("p", { class: "muted small", style: "margin:4px 0 0" }, "Automático sigue el modo claro u oscuro del móvil. Se guarda en este dispositivo.")),
+        h("p", { class: "muted small sub" }, "Automático sigue el modo claro u oscuro del móvil. Se guarda en este dispositivo.")),
       themeSeg,
       h("div", { class: "muted small", style: "margin-top:4px" }, "Colores"),
       paletteSeg),

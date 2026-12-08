@@ -25,7 +25,7 @@ export async function renderBlock(id) {
     h("div", { class: "row between" },
       h("div", {}, h("div", { class: "eyebrow" }, blockState(b, today)), h("h2", {}, b.name)),
       h("button", { class: "ghost small", onclick: () => editor(blocks.find((x) => x.id === b.id) || b) }, "Editar")),
-    h("p", { class: "muted small num", style: "margin:0" },
+    h("p", { class: "muted small num" },
       `${fmtRange(b.start_date, b.end_date)} · ${b.weeks} ${b.weeks === 1 ? "semana" : "semanas"}` +
       (b.deload_start ? ` · descarga ${fmtRange(b.deload_start, b.end_date)}` : "")),
     repsHint(b) ? h("div", { class: "chips" }, h("span", { class: "chip" }, repsHint(b))) : null,
@@ -37,7 +37,7 @@ export async function renderBlock(id) {
 
   const summary = h("section", { class: "card" },
     h("div", {}, h("h3", {}, b.ended ? "Cómo ha ido" : "Cómo va"),
-      h("p", { class: "muted small", style: "margin:4px 0 0" }, "Primera y última sesión de cada ejercicio en el bloque, sin la descarga. «Estancado»: 3 sesiones seguidas sin superar lo anterior.")),
+      h("p", { class: "muted small sub" }, "Primera y última sesión de cada ejercicio en el bloque, sin la descarga. «Estancado»: 3 sesiones seguidas sin superar lo anterior.")),
     b.summary.length
       ? h("div", { class: "block-sum" }, b.summary.map((r) => {
         const v = verdict(r);
@@ -61,7 +61,7 @@ export async function renderBlock(id) {
   };
   const review = b.started ? h("section", { class: "card" },
     h("div", {}, h("h3", {}, "Reseña"),
-      h("p", { class: "muted small", style: "margin:4px 0 0" }, b.ended ? "Opcional. Te ayudará a planear el siguiente." : "Opcional. Puedes escribirla al terminar.")),
+      h("p", { class: "muted small sub" }, b.ended ? "Opcional. Te ayudará a planear el siguiente." : "Opcional. Puedes escribirla al terminar.")),
     text,
     h("div", { class: "row" },
       h("button", { class: "primary", onclick: () => saveReview(text.value.trim()) }, "Guardar reseña"),

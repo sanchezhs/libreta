@@ -72,7 +72,7 @@ export function openVideoAnalysis(w, ex, { prepared = null } = {}) {
 
   // ---- step 0: which skill is this exercise (once) ----
   const askLink = () => show(
-    h("p", { class: "muted small", style: "margin:0" }, "¿Qué estás grabando en este ejercicio? Se recordará para la próxima vez."),
+    h("p", { class: "muted small" }, "¿Qué estás grabando en este ejercicio? Se recordará para la próxima vez."),
     ...choices().map((c) => h("button", {
       class: `block${c.skill === ex.skill && c.variant === (ex.skill_variant ?? null) ? " primary" : ""}`,
       onclick: async () => {
@@ -98,8 +98,8 @@ export function openVideoAnalysis(w, ex, { prepared = null } = {}) {
       h("div", { class: "row between" },
         h("span", {}, h("strong", {}, exerciseLabel(sk, ex.skill_variant))),
         h("button", { class: "ghost small", onclick: askLink }, "Cambiar")),
-      h("p", { class: "muted small", style: "margin:0" }, sk.filming),
-      h("p", { class: "muted small", style: "margin:0" }, "Puedes elegir varios vídeos a la vez. Se analizan en el móvil y no se suben: solo se guardan los tiempos, los ángulos y el esqueleto."),
+      h("p", { class: "muted small" }, sk.filming),
+      h("p", { class: "muted small" }, "Puedes elegir varios vídeos a la vez. Se analizan en el móvil y no se suben: solo se guardan los tiempos, los ángulos y el esqueleto."),
       input,
       h("button", { class: "primary block", autofocus: true, onclick: choose }, "Elegir vídeos"));
   };
@@ -114,7 +114,7 @@ export function openVideoAnalysis(w, ex, { prepared = null } = {}) {
     ctl = new AbortController();
     show(which, bar, label,
       nativePose() ? null
-        : h("p", { class: "muted small", style: "margin:0" }, "La pantalla se queda encendida mientras analiza. No cambies de app: se pararía."),
+        : h("p", { class: "muted small" }, "La pantalla se queda encendida mientras analiza. No cambies de app: se pararía."),
       h("button", { class: "block", onclick: () => close() }, "Cancelar"));
     const videos = [];   // [{ file, stem, holds, error }]
     const awake = keepScreenOn();
@@ -171,7 +171,7 @@ export function openVideoAnalysis(w, ex, { prepared = null } = {}) {
     const label = h("div", { class: "muted small" }, "");
     ctl = new AbortController();
     show(title, bar, label,
-      h("p", { class: "muted small", style: "margin:0" }, "Cada aguante y cada fallo, como un vídeo corto para verlo luego. El vídeo de la galería no se toca."),
+      h("p", { class: "muted small" }, "Cada aguante y cada fallo, como un vídeo corto para verlo luego. El vídeo de la galería no se toca."),
       h("button", { class: "block", onclick: () => ctl.abort() }, "Parar"));
     const awake = keepScreenOn();
     try {
@@ -222,7 +222,7 @@ export function openVideoAnalysis(w, ex, { prepared = null } = {}) {
         h("strong", {}, v.file.name),
         h("span", { class: "muted small" }, v.error ? "No se pudo analizar"
           : v.holds.length ? (v.holds.length === 1 ? "1 aguante" : `${v.holds.length} aguantes`) : "Ningún aguante")) : null,
-      v.error ? h("p", { class: "muted small", style: "margin:0" }, v.error.charAt(0).toUpperCase() + v.error.slice(1)) : null,
+      v.error ? h("p", { class: "muted small" }, v.error.charAt(0).toUpperCase() + v.error.slice(1)) : null,
       many && v.attempts ? h("span", { class: "muted small" }, tries(v.attempts, v.holds.length)) : null,
       v.holds.length > 1 ? videoType(v) : null,
       ...v.holds.map(row),
@@ -239,15 +239,15 @@ export function openVideoAnalysis(w, ex, { prepared = null } = {}) {
         await close();
       } }, `Guardar ${totalTries === 1 ? "el intento" : `los ${totalTries} intentos`}`) : null;
       show(...sections,
-        totalTries ? h("p", { style: "margin:0" }, tries(totalTries, 0)) : null,
+        totalTries ? h("p", {}, tries(totalTries, 0)) : null,
         keepTries,
-        h("p", { class: "muted small", style: "margin:0" }, `Un aguante cuenta desde ~1,5 s con las piernas juntas arriba. ${sk.filming}`),
+        h("p", { class: "muted small" }, `Un aguante cuenta desde ~1,5 s con las piernas juntas arriba. ${sk.filming}`),
         h("button", { class: "block", onclick: pick }, "Probar con otros vídeos"));
       return;
     }
     update();
-    show(h("p", { style: "margin:0" }, `${holds.length === 1 ? "1 aguante" : `${holds.length} aguantes`}${many ? ` en ${videos.length} vídeos` : " en el vídeo"}${totalTries ? ` (${totalTries === 1 ? "1 intento" : `${totalTries} intentos`})` : ""}.`),
-      h("p", { class: "muted small", style: "margin:0" }, "Desmarca los que no quieras guardar (por ejemplo, un intento que no cuenta).",
+    show(h("p", {}, `${holds.length === 1 ? "1 aguante" : `${holds.length} aguantes`}${many ? ` en ${videos.length} vídeos` : " en el vídeo"}${totalTries ? ` (${totalTries === 1 ? "1 intento" : `${totalTries} intentos`})` : ""}.`),
+      h("p", { class: "muted small" }, "Desmarca los que no quieras guardar (por ejemplo, un intento que no cuenta).",
         holds.some((hd) => hd.auto) ? " El tipo (libre, pared…) se ha detectado solo: revísalo." : ""),
       ...sections,
       h("div", { class: "dlg-actions" }, h("button", { onclick: () => close() }, "Cancelar"), saveBtn));

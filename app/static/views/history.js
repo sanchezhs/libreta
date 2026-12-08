@@ -2,6 +2,7 @@ import { h } from "../core/dom.js";
 import { fmtDate, fmtDur, fmtKg, fmtSet, fmtSets, todayISO, unitOf } from "../core/format.js";
 import { api } from "../data/api.js";
 import { lineChart, toT } from "../ui/charts.js";
+import { icon } from "../ui/icons.js";
 
 export async function renderHistory() {
   const [workouts, routine] = await Promise.all([api("/api/workouts?limit=100"), api("/api/routine")]);
@@ -45,12 +46,12 @@ export async function renderHistory() {
 function exerciseSearch(exs) {
   const norm = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const results = h("div", { class: "ex-results" });
-  const link = (e) => h("a", { href: `#/ejercicio/${e.id}` }, h("span", {}, e.name), h("span", { class: "muted", "aria-hidden": "true" }, "›"));
+  const link = (e) => h("a", { href: `#/ejercicio/${e.id}` }, h("span", {}, e.name), h("span", { class: "muted chev" }, icon("chevron", 18)));
   const input = h("input", { type: "search", placeholder: "Buscar ejercicio…", "aria-label": "Buscar ejercicio", enterkeyhint: "search",
     oninput: () => {
       const q = norm(input.value.trim());
       results.replaceChildren(...(q ? exs.filter((e) => norm(e.name).includes(q)).slice(0, 8).map(link) : []));
-      if (q && !results.children.length) results.append(h("p", { class: "muted small", style: "margin:0" }, "Ningún ejercicio con ese nombre."));
+      if (q && !results.children.length) results.append(h("p", { class: "muted small" }, "Ningún ejercicio con ese nombre."));
       all.hidden = !!q;
     } });
   const all = h("details", { class: "viz-table" }, h("summary", {}, `Ver todos (${exs.length})`),

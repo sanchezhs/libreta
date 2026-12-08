@@ -20,6 +20,7 @@ import { openVideoAnalysis, stemOf } from "./video-analysis.js";
 import { DEFAULT_FOLDER, bitrateOf, liveSettings, setLiveSettings } from "./settings.js";
 import { holdNote, variantAt } from "./logic.js";
 import { api } from "../../data/api.js";
+import { icon } from "../../ui/icons.js";
 
 const zoomLabel = (z) => `${(Math.round(z * 10) / 10).toLocaleString("es-ES")}×`;
 const clock = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -52,7 +53,7 @@ export async function openLive(w, ex) {
 
   // ---- the screen ----
   const canvas = h("canvas", { class: "live-canvas" });
-  const closeBtn = h("button", { class: "live-close", "aria-label": "Cerrar", onclick: () => history.back() }, "✕");
+  const closeBtn = h("button", { class: "live-close", "aria-label": "Cerrar", onclick: () => history.back() }, icon("close", 22));
   const recTime = h("div", { class: "live-rec", hidden: true }, h("span", { class: "live-dot" }), h("span", { class: "num" }, "00:00"));
   const status = h("div", { class: "live-status" }, "Abriendo la cámara…");
   const timer = h("div", { class: "live-timer num", hidden: true });

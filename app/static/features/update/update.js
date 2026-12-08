@@ -24,7 +24,7 @@ export function updateBanner() {
     if (!latest || latest.version_code === skipped()) return;
     box.replaceChildren(h("section", { class: "card update-card" },
       h("div", { class: "eyebrow" }, "Nueva versión de la app"),
-      h("p", { style: "margin:0" }, `${latest.version_name} · ${(latest.size / 1e6).toFixed(0)} MB. `,
+      h("p", {}, `${latest.version_name} · ${(latest.size / 1e6).toFixed(0)} MB. `,
         h("span", { class: "muted small" }, "Se descarga con el navegador; abre el archivo para instalarla. Tus datos se conservan.")),
       h("div", { class: "row", style: "gap:8px" },
         h("button", { class: "primary small", onclick: () => openExternal(`${serverUrl()}/download/libreta.apk`) }, "Descargar"),

@@ -21,6 +21,7 @@ import { setEntrySettings } from "../../features/workout/sets/settings.js";
 import { usePad } from "../../ui/numpad.js";
 import { haptic } from "../../platform/haptics.js";
 import { fmtProgress, fmtRepsRange } from "../../features/blocks/logic.js";
+import { icon } from "../../ui/icons.js";
 
 /** The skill variant of a video set ({ label, short }), if any. */
 const variantOf = (ex, s) => (s.variant ? SKILLS[ex.skill]?.variants[s.variant] : null);
@@ -60,8 +61,8 @@ export function exerciseCard(w, ex, { timers, weightStep = 2.5, done = false, on
       w.status === "open" && onDone ? h("button", {
         class: "icon ghost ex-done", "aria-pressed": String(done), "aria-label": `${ex.name}: hecho`, title: "Hecho: plegar la tarjeta",
         onclick: () => { haptic("done"); onDone(!done); },
-      }, "✓") : null,
-      h("button", { class: "icon ghost ex-menu", "aria-label": `Opciones de ${ex.name}`, onclick: () => exerciseMenu(w, ex) }, "⋯")));
+      }, icon("check", 22)) : null,
+      h("button", { class: "icon ghost ex-menu", "aria-label": `Opciones de ${ex.name}`, onclick: () => exerciseMenu(w, ex) }, icon("more", 22))));
   card.append(head);
   if (done) {
     // folded: what was done, in one line; ✓ again unfolds it
@@ -202,7 +203,7 @@ export function exerciseCard(w, ex, { timers, weightStep = 2.5, done = false, on
         ? h("a", { class: "set-review", href: `#/aguante/${encodeURIComponent(s.id.split(":").slice(2).join(":"))}`,
           "aria-label": `Revisar este aguante${s.variant ? ` (${variantOf(ex, s)?.label.toLowerCase() || s.variant})` : ""}` },
           variantOf(ex, s)?.short || "Ver", " ›")
-        : timed ? h("button", { class: "icon ghost set-timer", "aria-label": "Cronometrar esta serie", onclick: () => timeIt() }, "▶") : null,
+        : timed ? h("button", { class: "icon ghost set-timer", "aria-label": "Cronometrar esta serie", onclick: () => timeIt() }, icon("play", 18)) : null,
       h("button", {
         class: "icon ghost set-del", "aria-label": "Borrar serie",
         onclick: () => {
@@ -226,7 +227,7 @@ export function exerciseCard(w, ex, { timers, weightStep = 2.5, done = false, on
           });
           document.addEventListener("visibilitychange", onHide);
         },
-      }, "✕"));
+      }, icon("close", 18)));
     row._trend = () => showTrend(true);
     list.append(row);
     renumber(); showTrend(true);

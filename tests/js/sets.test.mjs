@@ -66,3 +66,22 @@ test("nextValues: the top set takes the new weight when it's time to go up; the 
   // a deload suggestion wins
   assert.deepEqual(nextValues({ kind: "reps", sets: [], last, progress, suggestion: { sets: [set(8, 25)] } }), { reps: 8, seconds: null, weight_kg: 25 });
 });
+
+test("pickExercises: recent first with nothing typed; matches and a new name when typing", async () => {
+  const { pickExercises } = await import("../../app/static/features/workout/sets/logic.js");
+  const exs = [
+    { name: "Curl de bíceps", last_done: null }, { name: "Dominadas", last_done: "2026-12-01" },
+    { name: "Press banca", last_done: "2026-12-05" }, { name: "Press militar", last_done: null },
+  ];
+  const none = pickExercises("", exs);
+  assert.deepEqual(none.recent.map((e) => e.name), ["Press banca", "Dominadas"]);
+  assert.deepEqual(none.others.map((e) => e.name), ["Curl de bíceps", "Press militar"]);
+  assert.equal(none.create, null);
+  const typed = pickExercises("press", exs);
+  assert.deepEqual(typed.others.map((e) => e.name), ["Press banca", "Press militar"]);
+  assert.equal(typed.create, "press");
+  const exact = pickExercises("press BANCA", exs);
+  assert.deepEqual(exact.others.map((e) => e.name), ["Press banca"]);
+  assert.equal(exact.create, null);
+  assert.equal(pickExercises("  remo ", exs).create, "remo");
+});

@@ -93,7 +93,7 @@ function tiles(skill, holds, tries) {
   if (st) add(st.column || st.label, st.key, st.format);
   return [
     h("div", { class: "tiles" }, out),
-    h("p", { class: "muted small", style: "margin:0" },
+    h("p", { class: "muted small" },
       `Típico${st ? ` ${/^h?i/i.test(st.column || st.label) ? "e" : "y"} ${(st.column || st.label).toLowerCase()}` : ""}: últimas 4 semanas con datos (${mainLabel}), frente a las 4 anteriores.`),
   ];
 }
