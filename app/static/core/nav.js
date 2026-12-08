@@ -69,6 +69,23 @@ export function replace(hash) {
   location.replace(hash);
 }
 
+/**
+ * A layer over the screen (full screen, a camera…) with its own history entry, so the
+ * phone's back closes it as it closes a sheet. onBack() runs when back closes it.
+ * → close(): close it from the page; resolves once its entry is gone.
+ */
+export function layer(key, onBack) {
+  history.pushState({ ...(history.state || {}), [key]: true }, "");
+  const onPop = () => { if (!history.state?.[key]) { removeEventListener("popstate", onPop); onBack(); } };
+  addEventListener("popstate", onPop);
+  return () => new Promise((done) => {
+    removeEventListener("popstate", onPop);
+    if (!history.state?.[key]) { done(); return; }
+    addEventListener("popstate", () => done(), { once: true });
+    history.back();
+  });
+}
+
 /** Re-render the current screen keeping its scroll position. */
 export function refresh() { if (render) render(); }
 

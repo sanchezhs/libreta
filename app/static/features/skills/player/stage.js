@@ -94,12 +94,14 @@ export function createStage(hold, { frameMetrics, spec, onFrame = null, labels =
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, b.width, b.height);
     const f = frameAt(tau), held = inHold(tau);
+    // where the picture is in the box (letterboxed when the box isn't its shape: full screen)
+    const r = fitRect(pose.w, pose.h, b.width, b.height);
     badge.className = `rv-badge${held ? " hold" : ""}`;
     badge.textContent = held ? `En el aguante · ${secs(Math.max(0, tau))} / ${secs(span.length)}` : "Entrada o salida";
+    badge.style.translate = `${Math.round(r.x)}px ${Math.round(r.y)}px`;   // on the picture's corner
     const fm = f.pts ? frameMetrics(f, side) : null;
     onFrame?.(fm?.values ?? null, held);
     if (!fm) return;
-    const r = fitRect(pose.w, pose.h, b.width, b.height);
     const P = (j) => [r.x + f.pts[j][0] * r.w * r.s, r.y + f.pts[j][1] * r.h * r.s];
     drawBones(ctx, f.pts, r, { color: held ? "rgb(255 255 255 / .95)" : "rgb(255 255 255 / .55)", width: 2.5 });
     const [a, z] = fm.line.map(P);

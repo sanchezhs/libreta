@@ -73,7 +73,6 @@ export async function renderCompare(slug, query) {
     h("h1", { style: "margin:0" }, variantName(skill, pair.variant)),
     chips,
     player.modes,
-    h("div", { class: "cmp-grid" }, stages.map((s, i) => h("div", { class: "cmp-col" }, s.el, caption(holds[i], i ? "b" : "a")))),
-    player.controls,
+    player.frame(h("div", { class: "cmp-grid" }, stages.map((s, i) => h("div", { class: "cmp-col" }, s.el, caption(holds[i], i ? "b" : "a"))))),
   ].filter(Boolean);
 }

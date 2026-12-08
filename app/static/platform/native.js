@@ -160,3 +160,10 @@ export function setStatusBarTheme(theme) {
   const style = { dark: "DARK", light: "LIGHT" }[theme] || "DEFAULT";
   plugin("SystemBars")?.setStyle({ style }).catch(() => {});
 }
+
+/** Full screen: the status and navigation bars hidden (a swipe from the edge shows them
+ *  for a moment), or back. Outside the app, nothing. */
+export function setSystemBarsHidden(hidden) {
+  const bars = plugin("SystemBars");
+  (hidden ? bars?.hide() : bars?.show())?.catch(() => {});
+}

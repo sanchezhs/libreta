@@ -102,3 +102,24 @@ test("the hold review offers to compare it with the record", { skip: !canRun }, 
   const captions = await app.eval(`return [...document.querySelectorAll(".cmp-pick")].map((b) => b.textContent)`);
   assert.match(captions[1], /1 nov/);                           // the latest record
 });
+
+test("full screen: the player over everything and the bars hidden; back or its button leaves it", { skip: !canRun }, async () => {
+  // on the comparison opened from the review above
+  const hash = await app.eval(`return location.hash`);
+  const bars = async () => (await app.calls("SystemBars")).map((c) => c.method);
+  const full = () => app.eval(`return !!document.querySelector(".rv-player.full")`);
+  await app.clearCalls();
+  await app.eval(`document.querySelector("[aria-label='Pantalla completa']").click(); return true`);
+  assert.ok(await full());
+  assert.deepEqual(await bars(), ["hide"]);
+  const h = await app.eval(`return Math.round(document.querySelector(".cmp-grid .rv-stage").getBoundingClientRect().height)`);
+  assert.ok(h > 700, `the stages fill the screen: ${h} px of 915`);
+  await app.eval(`history.back(); return true`);                // the phone's back
+  await app.waitFor(`return !document.querySelector(".rv-player.full")`);
+  assert.deepEqual(await bars(), ["hide", "show"]);
+  assert.equal(await app.eval(`return location.hash`), hash);   // still here
+  await app.eval(`document.querySelector("[aria-label='Pantalla completa']").click(); return true`);
+  await app.eval(`document.querySelector("[aria-label='Salir de pantalla completa']").click(); return true`);
+  await app.waitFor(`return !document.querySelector(".rv-player.full") && !history.state?.playerFull`);
+  assert.equal(await app.eval(`return location.hash`), hash);
+});

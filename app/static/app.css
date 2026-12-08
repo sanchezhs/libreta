@@ -450,7 +450,14 @@ body.has-rest .toast { bottom: calc(144px + env(safe-area-inset-bottom)); }
 .rv-replay-label { position: absolute; left: 50%; top: calc(50% + 50px); transform: translateX(-50%); color: #fff; font-size: .85rem;
   background: rgb(0 0 0 / .5); padding: 3px 8px; border-radius: 6px; white-space: nowrap; pointer-events: none; }
 .rv-replay[hidden], .rv-replay-label[hidden] { display: none; }
-.rv-controls { display: grid; grid-template-columns: auto auto 1fr auto auto; gap: 8px; align-items: center; }
+.rv-controls { display: grid; grid-template-columns: auto auto 1fr auto auto auto; gap: 8px; align-items: center; }
+/* the stages and their controls; full screen: over everything, the stages as big as fits */
+.rv-player { display: grid; gap: 12px; }
+.rv-player.full { position: fixed; inset: 0; z-index: 50; background: #000; gap: 8px;
+  grid-template-rows: minmax(0, 1fr) auto;
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+.rv-player.full .rv-stage { aspect-ratio: auto !important; width: 100%; height: 100%; max-height: none; border-radius: 0; background: #000; }
+.rv-player.full .rv-time { color: #ccc; }
 .rv-controls button { min-width: 44px; }
 .rv-time { text-align: center; color: var(--text-2); font-variant-numeric: tabular-nums; font-size: .85rem; }
 .rv-live { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -474,6 +481,13 @@ body.has-rest .toast { bottom: calc(144px + env(safe-area-inset-bottom)); }
 .cmp-pick { display: grid; justify-items: start; gap: 0; width: 100%; min-height: 0; padding: 6px 10px; text-align: left; }
 .cmp-pick strong { font-size: 1.15rem; }
 .cmp-change { color: var(--accent); }
+.rv-player.full .cmp-grid { min-height: 0; height: 100%; }
+.rv-player.full .cmp-col { min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
+.rv-player.full .cmp-grid .rv-stage { max-height: none; }
+/* full screen: the captions only say which is which (the hold list opens below the layer) */
+.rv-player.full .cmp-pick { pointer-events: none; background: transparent; border-color: transparent; color: #eee; padding: 2px 4px; }
+.rv-player.full .cmp-pick .muted { color: #bbb; }
+.rv-player.full .cmp-change { display: none; }
 
 /* ---------- Rutina: day cards and the day editor ---------- */
 .day-card { gap: 8px; }
