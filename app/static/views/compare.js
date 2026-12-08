@@ -1,8 +1,13 @@
-// Compare two holds of one type side by side, on one clock, both from the moment the
-// hold starts: how you held it then and how now. Which two: the address (?a=&b=, or
-// ?tipo= for a type), else logic.js comparePair (the first hold and the latest record).
-// Tap a hold's caption to pick another of the same type. The player is the skills
-// feature's (features/skills/player/), the same as the hold review's.
+// Compare two holds of one type on one clock, both from the moment the hold starts: how
+// you held it then and how now. Which two: the address (?a=&b=, or ?tipo= for a type),
+// else logic.js comparePair (the first hold and the latest record). Tap a hold's
+// caption to pick another of the same type. The player is the skills feature's
+// (features/skills/player/), the same as the hold review's.
+//
+// Antes | Después | Juntos: one hold at a time, as big as the screen allows (a swipe
+// sideways shows the other, at the same instant), or both. Tall clips (a phone held
+// upright: most holds) start with one, as two side by side are too small to read; wide
+// ones start with both, one above the other. A choice made here lasts the session.
 import * as nav from "../core/nav.js";
 import { h } from "../core/dom.js";
 import { fmtDate } from "../core/format.js";
@@ -15,6 +20,9 @@ import { createPlayer } from "../features/skills/player/player.js";
 
 const enc = encodeURIComponent;
 const pairHash = (slug, a, b) => `#/comparar/${enc(slug)}?a=${enc(a)}&b=${enc(b)}`;
+const LAYOUT_KEY = "libreta.compare.layout";   // "one" or "both", for this session
+const ONE_MIN = 300;   // px: one at a time, never shorter than this (the page scrolls)
+const SWIPE = { px: 50, ratio: 1.5 };          // sideways at least this far, and mostly sideways
 const day = (d) => fmtDate(d, { day: "numeric", month: "short", year: "2-digit" });
 
 /** Pick the hold for one side: the others of the same type, newest first; records marked. */
@@ -68,11 +76,57 @@ export async function renderCompare(slug, query) {
     h("strong", { class: "num" }, fmt.sec(hd.seconds)),
     h("span", { class: "cmp-change small" }, "Cambiar ▾"));
 
+  // ---- one at a time or both ----
+  const wide = holds.every((hd) => hd.pose.w > hd.pose.h);
+  let layout = sessionStorage.getItem(LAYOUT_KEY) || (wide ? "both" : "one");
+  let shown = 1;   // one at a time: the later hold first
+  const cols = stages.map((s, i) => h("div", { class: "cmp-col" }, s.el, caption(holds[i], i ? "b" : "a")));
+  const grid = h("div", { class: "cmp-grid", "data-dir": wide ? "rows" : "cols" }, cols);
+  const tabs = { 0: h("button", { onclick: () => show("one", 0) }, "Antes"),
+    1: h("button", { onclick: () => show("one", 1) }, "Después"),
+    both: h("button", { onclick: () => show("both") }, "Juntos") };
+  function show(want, which = shown) {
+    if (want !== layout) sessionStorage.setItem(LAYOUT_KEY, want);
+    layout = want; shown = which;
+    grid.dataset.layout = layout;
+    const on = layout === "both" ? "both" : String(shown);
+    for (const [k, b] of Object.entries(tabs)) { b.classList.toggle("on", k === on); b.setAttribute("aria-pressed", String(k === on)); }
+    cols.forEach((c, i) => { c.hidden = layout === "one" && i !== shown; });
+    stages.forEach((s) => s.setLabels(layout === "one"));   // big enough for the angles
+    fitOne();
+    player.clock.redraw();
+  }
+  // one at a time: as tall as fits with the caption and the controls above the tab bar
+  // (what's above it varies: the type chips, the header), at least ONE_MIN
+  function fitOne() {
+    const box = grid.closest(".rv-player");
+    if (!box || layout !== "one" || "full" in box.dataset) return;
+    const st = stages[shown].el.getBoundingClientRect(), below = box.getBoundingClientRect().bottom - st.bottom;
+    const floor = document.querySelector("nav.tabs")?.getBoundingClientRect().top || innerHeight;
+    grid.style.setProperty("--one-max", `${Math.max(ONE_MIN, Math.floor(floor - st.top - scrollY - below - 8))}px`);
+  }
+  const ro = new ResizeObserver(() => (grid.isConnected ? fitOne() : ro.disconnect()));   // shown, rotated, left
+  ro.observe(grid);
+  show(layout);
+
+  // a swipe sideways over the picture: the other hold (a tap still plays / pauses)
+  let down = null;
+  grid.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; });
+  grid.addEventListener("pointerup", (e) => {
+    if (!down || layout !== "one") return;
+    const dx = e.clientX - down.x, dy = e.clientY - down.y;
+    down = null;
+    if (Math.abs(dx) >= SWIPE.px && Math.abs(dx) >= SWIPE.ratio * Math.abs(dy)) show("one", 1 - shown);
+  });
+  grid.addEventListener("pointercancel", () => { down = null; });
+
   player.clock.seek(0);   // both at the start of their hold
   return [
     h("h1", { style: "margin:0" }, variantName(skill, pair.variant)),
     chips,
     player.modes,
-    player.frame(h("div", { class: "cmp-grid" }, stages.map((s, i) => h("div", { class: "cmp-col" }, s.el, caption(holds[i], i ? "b" : "a"))))),
+    player.frame(h("div", { class: "cmp" },
+      h("div", { class: "seg small cmp-layout", role: "group", "aria-label": "Cuál ver" }, tabs[0], tabs[1], tabs.both),
+      grid)),
   ].filter(Boolean);
 }

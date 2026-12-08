@@ -20,11 +20,12 @@ const lineColor = (off, line) => (off < line.good ? "#3ccf8e" : off < line.warn 
  * the frame's values (null when no pose) after each draw; labels: the angles written
  * by the joints (off where the stage is small: two side by side).
  * → { el, span, hasClip, mode(), setMode(m), sync(τ, playing, rate), source, waiting(),
- *     draw(τ), showReplay(on), showLoading(on), stop(), and two hooks the player sets:
+ *     draw(τ), setLabels(on), showReplay(on), showLoading(on), stop(), and two hooks the player sets:
  *     onReplay (what the big ↻ does), onSeeked (a seek finished: the clock may have
  *     moved on meanwhile, so sync again) }
  */
-export function createStage(hold, { frameMetrics, spec, onFrame = null, labels = true }) {
+export function createStage(hold, { frameMetrics, spec, onFrame = null, labels: withLabels = true }) {
+  let labels = withLabels;
   const pose = hold.pose, frames = trackFrames(pose), span = holdSpan(hold), side = pose.side;
   const frameAt = (tau) => frames[Math.max(0, Math.min(frames.length - 1, Math.round((tau - span.from) * pose.fps)))];
   const inHold = (tau) => tau >= -0.05 && tau <= span.length + 0.05;
@@ -131,6 +132,8 @@ export function createStage(hold, { frameMetrics, spec, onFrame = null, labels =
 
   const stage = {
     el, span, hasClip: !!clipSrc, mode: () => mode, setMode, sync, source, waiting, draw,
+    /** The angles by the joints on or off (the stage grew or shrank); drawn on the next frame. */
+    setLabels: (on) => { labels = on; },
     showReplay: (on) => { replay.hidden = replayLabel.hidden = !on; },
     showLoading: (on) => { if (on) el.dataset.loading = ""; else delete el.dataset.loading; },
     onReplay: null,

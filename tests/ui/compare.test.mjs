@@ -1,5 +1,5 @@
-// Comparar: two holds of one type side by side on one clock, both from the start of
-// their hold. Holds are seeded through the API with synthetic skeletons and a real
+// Comparar: two holds of one type on one clock, both from the start of their hold; one
+// at a time (the clips here are tall, so it opens on the later one) or both. Holds are seeded through the API with synthetic skeletons and a real
 // (tiny, AV1) clip, so the videos really play and can be checked against the clock.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,20 +11,22 @@ import { makeTrack } from "../../app/static/features/skills/analysis/pose.js";
 const CLIP = readFileSync(new URL("./fixtures/clip.mp4", import.meta.url));   // 10 s
 
 let app;
-// [id, date, variant, seconds standing before, seconds in the handstand, with a clip]
+// [id, date, variant, seconds standing before, seconds in the handstand, with a clip, filmed wide]
 const HOLDS = [
   ["first#1.0", "2026-06-01", "free", 1, 4, true],
   ["mid#2.0", "2026-08-01", "free", 2, 5, false],        // a record, its clip not uploaded
   ["latest#2.0", "2026-11-01", "free", 2, 6, true],
   ["wall#1.0", "2026-07-01", "wall_chest", 1, 9, true],   // alone in its type
+  ["back1#1.0", "2026-07-02", "wall_back", 1, 3, false, true],
+  ["back2#1.0", "2026-07-09", "wall_back", 1, 4, false, true],
 ];
 const tracks = {};
 
 before(async () => {
   if (!canRun) return;
   app = await startApp();
-  const holds = HOLDS.map(([id, date, variant, before, held]) => {
-    const frames = video([[before, "up"], [held, "hand"], [1, "up"]]);
+  const holds = HOLDS.map(([id, date, variant, before, held, , wide]) => {
+    const frames = video([[before, "up"], [held, "hand"], [1, "up"]]).map((f) => (wide ? { ...f, w: f.h, h: f.w } : f));
     const pose = makeTrack(frames, before, before + held, { duration: frames.length / 10 });
     tracks[id] = { start: before, t0: pose.t0, length: pose.f.length / pose.fps };
     return { id, date, skill: "handstand", variant, seconds: held, video: id.split("#")[0], start_s: before, end_s: before + held, metrics: {}, pose };
@@ -40,6 +42,7 @@ before(async () => {
 });
 after(async () => { await app?.close(); });
 
+const SHOWN = ".cmp-col:not([hidden]) .rv-stage";   // the picture on screen
 const videos = () => app.eval(`return [...document.querySelectorAll(".cmp-grid video")].map((v) => v.currentTime)`);
 const ready = () => app.waitFor(`const vs = [...document.querySelectorAll(".cmp-grid video")];
   return vs.length === 2 && vs.every((v) => v.readyState >= 2) && !document.querySelector(".cmp-grid .rv-stage.skeleton")`);
@@ -112,8 +115,8 @@ test("full screen: the player over everything and the bars hidden; back or its b
   await app.eval(`document.querySelector("[aria-label='Pantalla completa']").click(); return true`);
   assert.ok(await full());
   assert.deepEqual(await bars(), ["hide"]);
-  const h = await app.eval(`return Math.round(document.querySelector(".cmp-grid .rv-stage").getBoundingClientRect().height)`);
-  assert.ok(h > 700, `the stages fill the screen: ${h} px of 915`);
+  const h = await app.eval(`return Math.round(document.querySelector("${SHOWN}").getBoundingClientRect().height)`);
+  assert.ok(h > 650, `the stage fills the screen: ${h} px of 915`);
   await app.eval(`history.back(); return true`);                // the phone's back
   await app.waitFor(`return !document.querySelector(".rv-player[data-full]")`);
   assert.deepEqual(await bars(), ["hide", "show"]);
@@ -153,22 +156,68 @@ test("the time bar: dragging pauses and moves both clips, letting go plays on", 
 test("a tap on a picture plays and pauses", { skip: !canRun }, async () => {
   const until = (st) => app.waitFor(`return document.querySelector(".rv-player").dataset.state === ${JSON.stringify(st)}`);
   await until("paused");
-  await app.drag(".cmp-grid .rv-stage", [[0.5, 0.5]]);
+  await app.drag(SHOWN, [[0.5, 0.5]]);
   await until("playing");
-  await app.drag(".cmp-grid .rv-stage", [[0.5, 0.5]]);
+  await app.drag(SHOWN, [[0.5, 0.5]]);
   await until("paused");
 });
 
 test("full screen, playing: the controls go after 2 s; the first tap only brings them back", { skip: !canRun }, async () => {
   const get = () => app.eval(`const p = document.querySelector(".rv-player"); return [p.dataset.state, p.dataset.controls]`);
   await app.eval(`document.querySelector("[aria-label='Pantalla completa']").click(); return true`);
-  await app.drag(".cmp-grid .rv-stage", [[0.5, 0.5]]);           // play
+  await app.drag(SHOWN, [[0.5, 0.5]]);           // play
   assert.deepEqual(await get(), ["playing", "shown"]);
   await app.waitFor(`return document.querySelector(".rv-player").dataset.controls === "hidden"`, 4000);
-  await app.drag(".cmp-grid .rv-stage", [[0.5, 0.5]]);
+  await app.drag(SHOWN, [[0.5, 0.5]]);
   assert.deepEqual(await get(), ["playing", "shown"]);             // still playing
-  await app.drag(".cmp-grid .rv-stage", [[0.5, 0.5]]);
+  await app.drag(SHOWN, [[0.5, 0.5]]);
   assert.deepEqual(await get(), ["paused", "shown"]);              // now it pauses; paused, they stay
   await app.eval(`history.back(); return true`);
   await app.waitFor(`return !("full" in document.querySelector(".rv-player").dataset)`);
+});
+
+test("tall clips: one at a time, the later one first; a swipe shows the other at the same instant", { skip: !canRun }, async () => {
+  await app.open(`#/comparar/handstand?a=${encodeURIComponent("first#1.0")}&b=${encodeURIComponent("latest#2.0")}`);
+  await app.idle();
+  await ready();
+  const look = () => app.eval(`return { cols: [...document.querySelectorAll(".cmp-col")].map((c) => !c.hidden),
+    on: [...document.querySelectorAll(".cmp-layout button")].map((b) => b.getAttribute("aria-pressed")),
+    state: document.querySelector(".rv-player").dataset.state,
+    t: document.querySelector(".rv-scrub").getAttribute("aria-valuenow") }`);
+  await app.eval(`document.querySelector("[aria-label='Fotograma siguiente']").click(); return true`);
+  await app.waitFor(`return document.querySelector(".rv-scrub").getAttribute("aria-valuenow") === "0.1"`);
+  const before = await look();
+  assert.deepEqual(before.cols, [false, true]);
+  assert.deepEqual(before.on, ["false", "true", "false"]);
+  // as big as fits with the controls still above the tab bar
+  const [stageH, controls, nav] = await app.eval(`return [document.querySelector("${SHOWN}").getBoundingClientRect().height,
+    document.querySelector(".rv-controls").getBoundingClientRect().bottom, document.querySelector("nav").getBoundingClientRect().top]`);
+  assert.ok(stageH > 400 && controls <= nav, JSON.stringify({ stageH, controls, nav }));
+  await app.drag(SHOWN, [[0.8, 0.5], [0.5, 0.52], [0.2, 0.5]]);   // right to left
+  const after = await look();
+  assert.deepEqual(after.cols, [true, false]);
+  assert.deepEqual(after.on, ["true", "false", "false"]);
+  assert.equal(after.t, before.t);                                 // same instant
+  assert.equal(after.state, "paused");                             // a swipe isn't a tap
+  await app.tap("Después");
+  assert.deepEqual((await look()).cols, [false, true]);
+});
+
+test("Juntos: both side by side, and it stays chosen", { skip: !canRun }, async () => {
+  await app.tap("Juntos");
+  const boxes = () => app.eval(`return [...document.querySelectorAll(".cmp-grid .rv-stage")].map((s) => { const r = s.getBoundingClientRect(); return [r.left, r.top, r.width]; })`);
+  const [[x0, y0, w0], [x1, y1]] = await boxes();
+  assert.ok(w0 > 0 && x1 > x0 && Math.abs(y1 - y0) < 2, JSON.stringify(await boxes()));
+  await app.open(`#/comparar/handstand?a=${encodeURIComponent("mid#2.0")}&b=${encodeURIComponent("latest#2.0")}`);
+  await app.idle();
+  await app.waitFor(`return document.querySelector(".cmp-grid")?.dataset.layout === "both"`);
+});
+
+test("wide clips: both by default, one above the other", { skip: !canRun }, async () => {
+  await app.eval(`sessionStorage.removeItem("libreta.compare.layout"); return true`);
+  await app.open(`#/comparar/handstand?tipo=wall_back`);
+  await app.idle();
+  await app.waitFor(`const g = document.querySelector(".cmp-grid"); return g?.dataset.layout === "both" && g.dataset.dir === "rows"`);
+  const [a, b] = await app.eval(`return [...document.querySelectorAll(".cmp-grid .rv-stage")].map((s) => { const r = s.getBoundingClientRect(); return [r.left, r.top, r.width]; })`);
+  assert.ok(b[1] > a[1] && Math.abs(b[0] - a[0]) < 2 && a[2] > 300, JSON.stringify([a, b]));
 });
