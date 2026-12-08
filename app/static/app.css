@@ -94,6 +94,21 @@
   --accent: #3fb6ff; --accent-ink: #04121d; --accent-soft: #10273a;
   --s1: #ff8a1d; --s2: #3fb6ff;
 }
+/* More palettes: one accent each over neutrals tinted towards it; the series colours
+   (--s1…--s4) stay the classic ones. Every text colour reaches 4.5:1 on the surfaces it
+   sits on, in light and dark. The swatches in Ajustes come from ui/theme.js. */
+:root[data-palette="ocean"] { --bg: #eef5f4; --surface: #ffffff; --surface-2: #dfecea; --border: #c9dcd9; --text: #10201f; --text-2: #3d5653; --muted: #526966; --accent: #0b6f68; --accent-ink: #ffffff; --accent-soft: #d3ecea; --good: #1f7a45; --bad: #b3261e; --deload: #8a5a00; --deload-soft: #fbf1dc; }
+@media (prefers-color-scheme: dark) { :root[data-palette="ocean"]:not([data-theme="light"]) { --bg: #0d1615; --surface: #142120; --surface-2: #1c2d2b; --border: #29403d; --text: #e5f2f0; --text-2: #a9c2be; --muted: #86a29d; --accent: #4fd1c1; --accent-ink: #04201c; --accent-soft: #123a36; --good: #6fdc8c; --bad: #ff8a80; --deload: #f0c060; --deload-soft: #3a3020; } }
+:root[data-palette="ocean"][data-theme="dark"] { --bg: #0d1615; --surface: #142120; --surface-2: #1c2d2b; --border: #29403d; --text: #e5f2f0; --text-2: #a9c2be; --muted: #86a29d; --accent: #4fd1c1; --accent-ink: #04201c; --accent-soft: #123a36; --good: #6fdc8c; --bad: #ff8a80; --deload: #f0c060; --deload-soft: #3a3020; }
+:root[data-palette="terracotta"] { --bg: #f7f1ea; --surface: #fffdf9; --surface-2: #efe4d8; --border: #e0d0bf; --text: #231a14; --text-2: #5c4a3d; --muted: #6b594b; --accent: #a8401f; --accent-ink: #ffffff; --accent-soft: #f6e0d6; --good: #2f7d4a; --bad: #b3261e; --deload: #8a5a00; --deload-soft: #fbf1dc; }
+@media (prefers-color-scheme: dark) { :root[data-palette="terracotta"]:not([data-theme="light"]) { --bg: #17120f; --surface: #211a16; --surface-2: #2c231d; --border: #3b3028; --text: #f3ebe4; --text-2: #c3b3a6; --muted: #a39285; --accent: #f08a63; --accent-ink: #2a0f05; --accent-soft: #43251a; --good: #6fcf8f; --bad: #ff8a80; --deload: #f0c060; --deload-soft: #3a3020; } }
+:root[data-palette="terracotta"][data-theme="dark"] { --bg: #17120f; --surface: #211a16; --surface-2: #2c231d; --border: #3b3028; --text: #f3ebe4; --text-2: #c3b3a6; --muted: #a39285; --accent: #f08a63; --accent-ink: #2a0f05; --accent-soft: #43251a; --good: #6fcf8f; --bad: #ff8a80; --deload: #f0c060; --deload-soft: #3a3020; }
+:root[data-palette="violet"] { --bg: #f5f3fa; --surface: #ffffff; --surface-2: #ebe7f4; --border: #dcd6ea; --text: #1b1726; --text-2: #4f4866; --muted: #615979; --accent: #6741d9; --accent-ink: #ffffff; --accent-soft: #ebe4fd; --good: #1f7a45; --bad: #b3261e; --deload: #8a5a00; --deload-soft: #fbf1dc; }
+@media (prefers-color-scheme: dark) { :root[data-palette="violet"]:not([data-theme="light"]) { --bg: #13111a; --surface: #1c1925; --surface-2: #262232; --border: #353046; --text: #ece9f5; --text-2: #b7b0cc; --muted: #968ead; --accent: #b197fc; --accent-ink: #1a0f3d; --accent-soft: #2e2550; --good: #5cc98a; --bad: #ff8a80; --deload: #f0c060; --deload-soft: #3a3020; } }
+:root[data-palette="violet"][data-theme="dark"] { --bg: #13111a; --surface: #1c1925; --surface-2: #262232; --border: #353046; --text: #ece9f5; --text-2: #b7b0cc; --muted: #968ead; --accent: #b197fc; --accent-ink: #1a0f3d; --accent-soft: #2e2550; --good: #5cc98a; --bad: #ff8a80; --deload: #f0c060; --deload-soft: #3a3020; }
+:root[data-palette="graphite"] { --bg: #f3f3f2; --surface: #ffffff; --surface-2: #e8e8e6; --border: #d8d8d5; --text: #151515; --text-2: #474745; --muted: #5f5f5c; --accent: #4a7300; --accent-ink: #ffffff; --accent-soft: #e6f0d2; --good: #0f7d62; --bad: #b3261e; --deload: #8a5a00; --deload-soft: #fbf1dc; }
+@media (prefers-color-scheme: dark) { :root[data-palette="graphite"]:not([data-theme="light"]) { --bg: #0f0f10; --surface: #19191b; --surface-2: #232326; --border: #313136; --text: #ededed; --text-2: #b0b0b5; --muted: #8f8f95; --accent: #c6f432; --accent-ink: #1a2400; --accent-soft: #2a3310; --good: #4cd6a8; --bad: #ff8a80; --deload: #f0c060; --deload-soft: #3a3020; } }
+:root[data-palette="graphite"][data-theme="dark"] { --bg: #0f0f10; --surface: #19191b; --surface-2: #232326; --border: #313136; --text: #ededed; --text-2: #b0b0b5; --muted: #8f8f95; --accent: #c6f432; --accent-ink: #1a2400; --accent-soft: #2a3310; --good: #4cd6a8; --bad: #ff8a80; --deload: #f0c060; --deload-soft: #3a3020; }
 
 /* ---------- base ---------- */
 * { box-sizing: border-box; }
@@ -797,3 +812,35 @@ button.w-menu { color: var(--text-2); margin-right: -12px; }
   background: var(--surface-2); text-align: left; }
 .pick-name { min-width: 0; overflow-wrap: anywhere; }
 .pick-create { display: grid; gap: var(--sp-2); }
+
+/* ---------- Ajustes (views/settings.js) ---------- */
+.settings-group { padding: var(--sp-3) var(--sp-1) 0; }
+main > .settings-group + .card { margin-top: calc(-1 * var(--sp-2)); }   /* a heading sits close to its cards */
+.settings-foot { text-align: center; padding: 0 var(--sp-4); }
+/* a setting in one line: name and hint on the left, its control on the right */
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); min-height: var(--tap); cursor: pointer; }
+.set-text { display: grid; gap: 2px; min-width: 0; }
+.set-row select, .set-row input.time-input { width: auto; flex: none; max-width: 60%; }
+/* the switch: a checkbox drawn as Android's */
+input.sw { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 44px; height: 26px; min-height: 26px;
+  margin: 0; padding: 0; border: 0; border-radius: 13px; background: var(--border); cursor: pointer; transition: background .15s; }
+input.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--surface); box-shadow: 0 1px 2px rgb(0 0 0 / .25); transition: transform .15s; }
+input.sw:checked { background: var(--accent); }
+input.sw:checked::after { transform: translateX(18px); }
+input.sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { input.sw, input.sw::after { transition: none; } }
+/* a row that opens another screen */
+.nav-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--tap);
+  padding: var(--sp-3); border-radius: 12px; background: var(--surface-2); color: var(--text); }
+.nav-row svg { color: var(--muted); }
+.version-row { border-top: 1px solid var(--border); padding-top: var(--sp-3); }
+/* palettes: each one's background, a card on it and its accent */
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: var(--sp-2); }
+.swatch { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; gap: var(--sp-2); justify-items: stretch; text-align: center; line-height: 1.2; height: auto; padding: var(--sp-2); border-radius: 12px;
+  font-size: var(--fs-sm); color: var(--text-2); }
+.swatch.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); color: var(--text); font-weight: 600; }
+.swatch-art { position: relative; display: block; height: 44px; border-radius: 8px; background: var(--sw-bg);
+  box-shadow: inset 0 0 0 1px rgb(128 128 128 / .25); overflow: hidden; }
+.swatch-art i { position: absolute; left: 8px; right: 8px; top: 8px; height: 14px; border-radius: 4px; background: var(--sw-surface); }
+.swatch-art b { position: absolute; right: 8px; bottom: 6px; width: 28px; height: 10px; border-radius: 5px; background: var(--sw-accent); }

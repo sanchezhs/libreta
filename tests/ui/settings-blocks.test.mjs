@@ -33,7 +33,7 @@ test("with a block: its week and its deload, and the way to Bloques", { skip: !c
   const text = await app.eval(card("Bloques y descargas"));
   assert.match(text, /Hipertrofia · semana 1 de 5/);
   assert.match(text, /descarga \d+/);
-  await app.tap("Bloques ›");
+  await app.tap(".nav-row");
   await app.waitFor(`return location.hash === "#/bloques"`);
   await app.open("#/");
   assert.match(await app.text(), /Próxima descarga/);

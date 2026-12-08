@@ -205,10 +205,9 @@ test("live: pause leaves out what happens meanwhile, as the video does", { skip:
 test("Ajustes: the live camera and its quality", { skip: !canRun }, async () => {
   await app.open("#/ajustes");
   await app.idle();
-  const pick = (value) => app.eval(`const s = [...document.querySelectorAll("select")].find((x) => x.querySelector('option[value="${value}"]'));
-    s.value = "${value}"; s.dispatchEvent(new Event("change")); return true`);
-  await pick("front");
-  await pick("low");
+  const press = (group, label) => app.eval(`[...document.querySelectorAll('[aria-label="${group}"] button')].find((b) => b.textContent === "${label}").click(); return true`);
+  await press("Cámara", "Delantera");
+  await press("Calidad del vídeo", "Baja");
   assert.deepEqual(await app.eval(`const s = JSON.parse(localStorage.getItem("libreta.live.v1")); return [s.lens, s.quality]`), ["front", "low"]);
   await app.open(`#/w/${wid}`);
   await app.idle();

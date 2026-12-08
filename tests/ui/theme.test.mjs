@@ -54,3 +54,21 @@ test("the palette changes the colours, in light and dark, and stays", { skip: !c
   assert.equal(await accent(), "#7d9dff");             // the classic dark accent
   await pick("Automático");
 });
+
+test("every palette in Ajustes has its colours, and its swatch follows light / dark", { skip: !canRun }, async () => {
+  await app.open("#/ajustes");
+  await app.idle();
+  await pick("Claro");
+  const names = await app.eval(`return [...document.querySelectorAll('[aria-label=Colores] button')].map((b) => b.textContent)`);
+  assert.deepEqual(names, ["Clásico", "Acero naranja", "Acero azul", "Océano", "Terracota", "Violeta", "Grafito"]);
+  for (const [name, light, dark] of [["Océano", "#0b6f68", "#4fd1c1"], ["Terracota", "#a8401f", "#f08a63"], ["Violeta", "#6741d9", "#b197fc"], ["Grafito", "#4a7300", "#c6f432"]]) {
+    await pick("Claro");
+    await pickPalette(name);
+    assert.equal(await accent(), light, name);
+    await pick("Oscuro");
+    assert.equal(await accent(), dark, name);
+    assert.match(await app.eval(`return document.querySelector(".swatch.on .swatch-art").getAttribute("style")`), new RegExp(dark));
+  }
+  await pickPalette("Clásico");
+  await pick("Automático");
+});

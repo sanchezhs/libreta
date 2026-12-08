@@ -15,7 +15,7 @@
     // forced light/dark and the palette (Ajustes), applied before the first paint so they don't flash
     try {
       const t = localStorage.getItem("libreta.theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
-      const p = localStorage.getItem("libreta.palette"); if (p === "steel" || p === "steel-blue") document.documentElement.dataset.palette = p;
+      const p = localStorage.getItem("libreta.palette"); if (p && /^[a-z-]+$/.test(p)) document.documentElement.dataset.palette = p;   // ui/theme.js lists them
     } catch {}
   </script>
 </head>
