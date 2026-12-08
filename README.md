@@ -145,5 +145,5 @@ tests/             pytest (API, logic); tests/js unit + architecture (node --tes
                    tests/ui flows in headless Chrome (node --test tests/ui)
 scripts/           deploy.sh, check-prod.sh, fetch-mediapipe.sh, import_holds.py (offline analysis CSV)
 docs/              architecture.md (front-end layers), deploy.md (tests and deploys),
-                   blocks-plan.md (the design of training blocks)
+                   blocks-plan.md (the design of training blocks), publish-plan.md (going to Google Play)
 ```
