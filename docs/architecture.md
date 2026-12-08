@@ -51,7 +51,8 @@ subfolder per part: `sets` (copying, "3×10 60", steppers), `records` (↑/↓, 
 `skills` (holds from video files and from the live camera; each hold and failed try
 as a clip kept by the server, `clips.js`; `player/`: one or more holds played back on one
 clock in hold time, the clip under the skeleton, used by the hold review and the
-comparison), `blocks` (training blocks:
+comparison; `log-list.js`: a skill's holds and failed tries as a list or a table, for
+its log screen, `views/skill-log.js`), `blocks` (training blocks:
 Inicio card, editor), `update`. The parts of `workout` are one feature, so they may
 import each other; the screen itself stays in `views/workout/`, because it also wires
 in skills and blocks. Generic pieces they use: `ui/numpad.js`, `ui/overlays.js`,

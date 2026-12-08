@@ -192,3 +192,50 @@ export function comparePair(holds, { a = null, b = null, variant = null, main = 
   const all = ok.filter((x) => x.variant === v).sort(byDate), recs = records(ok, v);
   return pair(all[0], recs.length > 1 ? recs.at(-1) : all.at(-1));
 }
+
+// ---------- a skill's log: its holds and failed tries (views/skill-log.js) ----------
+// One list, filtered by kind and by type and sorted. A failed try has no type (the
+// analysis types only holds), so a type filter narrows the holds and keeps the tries.
+
+const later = (x, y) => y.date.localeCompare(x.date) || String(y.video).localeCompare(String(x.video)) || y.at - x.at;
+
+/** holds: from /api/holds; fails: clips from /api/clips?kind=fail → one list of entries. */
+export function logEntries(holds, fails = []) {
+  return [
+    ...holds.map((hd) => ({ kind: "hold", id: hd.id, date: hd.date, video: hd.video, at: hd.start_s ?? 0,
+      seconds: hd.seconds, variant: hd.variant, hold: hd })),
+    ...fails.map((c) => ({ kind: "fail", id: c.id, date: c.date, video: c.video, at: c.try_start ?? c.start_s ?? 0,
+      seconds: c.try_end != null && c.try_start != null ? c.try_end - c.try_start : null, variant: null, clip: c })),
+  ];
+}
+
+/**
+ * The ways to sort a skill's log: newest first, longest first, then one per metric of
+ * its review summary that has a better direction (higher, lower, nearer zero).
+ */
+export function logSorts(skill) {
+  return [
+    { key: "recent", label: "Recientes" },
+    { key: "seconds", label: "Más largos" },
+    ...(skill.review?.summary || []).filter((m) => m.better && m.key !== "seconds")
+      .map((m) => ({ key: m.key, label: `Mejor ${m.label.toLowerCase()}`, better: m.better })),
+  ];
+}
+
+/**
+ * The entries to show: kind "all" | "hold" | "fail", variant (holds of that type, or
+ * null for all), sort a key of logSorts(skill). Entries without the value sorted by go
+ * last; ties, newest first.
+ */
+export function selectLog(entries, { kind = "all", variant = null, sort = "recent" }, sorts) {
+  const shown = entries.filter((e) => (kind === "all" || e.kind === kind) && !(variant && e.kind === "hold" && e.variant !== variant));
+  const by = sorts.find((s) => s.key === sort);
+  if (!by || by.key === "recent") return shown.sort(later);
+  const value = by.key === "seconds" ? (e) => e.seconds : (e) => e.hold?.metrics?.[by.key] ?? null;
+  const score = by.better === "lower" ? (v) => v : by.better === "zero" ? (v) => Math.abs(v) : (v) => -v;
+  return shown.sort((x, y) => {
+    const a = value(x), b = value(y);
+    if (a == null || b == null) return (a == null) - (b == null) || later(x, y);
+    return score(a) - score(b) || later(x, y);
+  });
+}

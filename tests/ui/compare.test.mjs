@@ -51,7 +51,7 @@ test("the skill card opens the first hold against the latest record, both clips 
   await app.open("#/progreso");
   await app.idle();
   await app.tap("Pino");
-  await app.tap("Comparar aguantes");
+  await app.tap("Comparar");
   await app.waitFor(`return location.hash.startsWith("#/comparar/handstand")`);
   await app.idle();
   await ready();

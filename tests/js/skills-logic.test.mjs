@@ -130,3 +130,29 @@ test("which two holds to compare: always one type, the earlier first", () => {
   assert.deepEqual(ids(comparePair(flat, {})), ["free", "x", "y"]);
   assert.deepEqual(ids(comparePair(flat, { a: "x" })), ["free", "x", "y"]);
 });
+
+import { logEntries, logSorts, selectLog } from "../../app/static/features/skills/logic.js";
+
+test("a skill's log: holds and failed tries in one list, filtered and sorted", () => {
+  const hold = (id, date, variant, seconds, metrics = {}, start_s = 0) => ({ id, date, video: "v", start_s, variant, seconds, metrics });
+  const holds = [
+    hold("a", "2026-12-01", "free", 10, { jitter: 2, tilt_deg: -4 }),
+    hold("b", "2026-12-03", "free", 20, { jitter: 1, tilt_deg: 6 }, 5),
+    hold("c", "2026-12-03", "wall_chest", 30, { tilt_deg: 1 }, 40),
+  ];
+  const fails = [{ id: "f", date: "2026-12-03", video: "v", start_s: 9, try_start: 10, try_end: 12 }];
+  const skill = { review: { summary: [{ key: "seconds", better: "higher", label: "Aguante" }, { key: "jitter", better: "lower", label: "Inestabilidad" },
+    { key: "tilt_deg", better: "zero", label: "Inclinación" }, { key: "body_deg", label: "Cuerpo" }] } };
+  const sorts = logSorts(skill);
+  assert.deepEqual(sorts.map((s) => s.key), ["recent", "seconds", "jitter", "tilt_deg"]);   // no direction, no sort
+  assert.equal(sorts[2].label, "Mejor inestabilidad");
+  const ids = (o) => selectLog(logEntries(holds, fails), o, sorts).map((e) => e.id);
+  assert.deepEqual(ids({}), ["c", "f", "b", "a"]);                       // newest first, later in the video first
+  assert.deepEqual(ids({ kind: "fail" }), ["f"]);
+  assert.deepEqual(ids({ kind: "hold", variant: "free" }), ["b", "a"]);
+  assert.deepEqual(ids({ variant: "free" }), ["f", "b", "a"]);            // a failed try has no type: it stays
+  assert.deepEqual(ids({ sort: "seconds" }), ["c", "b", "a", "f"]);
+  assert.deepEqual(ids({ sort: "jitter" }), ["b", "a", "c", "f"]);         // lower is better; none, last
+  assert.deepEqual(ids({ sort: "tilt_deg", kind: "hold" }), ["c", "a", "b"]);   // nearest to 0°
+  assert.equal(logEntries([], fails)[0].seconds, 2);
+});

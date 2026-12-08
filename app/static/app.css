@@ -433,6 +433,21 @@ body.has-rest .toast { bottom: calc(144px + env(safe-area-inset-bottom)); }
   color: var(--text); text-decoration: none; font-size: .95rem; }
 .hold-list .chev { color: var(--muted); text-align: right; }
 
+/* ---------- a skill's log (views/skill-log.js) and the links to it on its card ---------- */
+.skill-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(9em, 1fr)); gap: 8px; }
+.log { display: grid; gap: 12px; }
+.log-sort select { width: auto; min-height: 36px; padding: 4px 8px; font-size: .9rem; }
+.log-days { display: grid; gap: 14px; }
+.log-day { content-visibility: auto; contain-intrinsic-size: auto 200px; }   /* long logs: draw what's on screen */
+.log-day h3 { margin: 0 0 2px; font-size: .85rem; font-weight: 600; color: var(--muted); }
+.log-day h3::first-letter { text-transform: uppercase; }
+.log-list a { grid-template-columns: 1fr auto auto 1em; }
+.log-list.dated a { grid-template-columns: 4.5em 1fr auto auto 1em; }
+.log-list .log-date { color: var(--text-2); }
+.log-fail .log-kind { color: var(--muted); }
+.log-table a { color: var(--accent); }
+.log-table td:first-child { white-space: nowrap; }
+
 /* ---------- Revisar aguante ---------- */
 .rv-chips { display: flex; gap: 6px; overflow-x: auto; }
 .rv-chips button { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface);

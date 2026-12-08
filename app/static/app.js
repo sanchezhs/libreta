@@ -18,6 +18,7 @@ import { renderReview } from "./views/review.js";
 import { renderCompare } from "./views/compare.js";
 import { renderBlocks } from "./views/blocks.js";
 import { renderBlock } from "./views/block.js";
+import { renderSkillLog } from "./views/skill-log.js";
 
 // [pattern, active tab, render, parent screen for "back" when there is no history,
 //  instant: the screen from what the phone has saved, shown until render() is ready]
@@ -28,6 +29,7 @@ const routes = [
   [/^#\/progreso$/, "progreso", () => renderProgress(null), null],
   [/^#\/aguante\/(.+)$/, "progreso", (m) => renderReview(decodeURIComponent(m[1])), "#/progreso"],
   [/^#\/comparar\/(\w+)(?:\?(.*))?$/, "progreso", (m) => renderCompare(m[1], m[2]), "#/progreso"],
+  [/^#\/skill\/(\w+)(?:\?(.*))?$/, "progreso", (m) => renderSkillLog(m[1], m[2]), "#/progreso"],
   [/^#\/historial$/, "historial", () => renderHistory(), null],
   [/^#\/ejercicio\/(\d+)$/, "historial", (m) => renderExercise(Number(m[1])), "#/historial"],
   [/^#\/rutina$/, "rutina", () => renderRoutine(), null],

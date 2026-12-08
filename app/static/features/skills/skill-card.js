@@ -2,11 +2,9 @@
 // holds measured from video. Everything skill-specific comes from the registry in
 // ../skills.js; this file only knows "holds with seconds and some metrics".
 import { h } from "../../core/dom.js";
-import { sheet, withHelp } from "../../ui/overlays.js";
+import { withHelp } from "../../ui/overlays.js";
 import { fmtDate } from "../../core/format.js";
-import { api, mediaUrl } from "../../data/api.js";
-import { dataTable, lineChart, toT } from "../../ui/charts.js";
-import { fmt } from "./skills.js";
+import { lineChart, toT } from "../../ui/charts.js";
 
 const DAY = 86400000;
 const GAP = 22 * DAY;  // weeks further apart than this are not joined by a line
@@ -100,56 +98,6 @@ function tiles(skill, holds, tries) {
   ];
 }
 
-/** Every hold of the period, newest first: tap one to review it (skeleton / video). */
-function holdList(skill, holds) {
-  if (!holds.length) return null;
-  const label = (hd) => skill.variants[hd.variant]?.label || hd.variant;
-  return h("details", { class: "viz-table" },
-    h("summary", {}, "Revisar aguantes"),
-    h("ul", { class: "hold-list" }, [...holds].reverse().map((hd) => h("li", {},
-      h("a", { href: `#/aguante/${encodeURIComponent(hd.id)}` },
-        h("span", {}, fmtDate(hd.date, { day: "numeric", month: "short" })),
-        h("span", { class: "muted" }, label(hd)),
-        h("strong", { class: "num" }, fmt.sec(hd.seconds)),
-        h("span", { class: "chev", "aria-hidden": "true" }, hd.has_pose ? "▸" : "·"))))));
-}
-
-/**
- * The failed tries of the period, as clips kept by the server (cut when their video
- * was analysed in the app): loaded when opened; tap one to watch it.
- */
-function failList(slug, from) {
-  const list = h("ul", { class: "hold-list" }, h("li", { class: "muted small" }, "Cargando…"));
-  let loaded = false;
-  const box = h("details", { class: "viz-table", ontoggle: async () => {
-    if (!box.open || loaded) return;
-    loaded = true;
-    let fails = [];
-    try { fails = (await api(`/api/clips?skill=${encodeURIComponent(slug)}&kind=fail`)).clips.filter((c) => c.date >= from); }
-    catch { loaded = false; list.replaceChildren(h("li", { class: "muted small" }, "Sin conexión")); return; }
-    list.replaceChildren(...(fails.length ? [...fails].reverse().map((c) => h("li", {},
-      h("a", { href: "#", onclick: (e) => { e.preventDefault(); playClip(c); } },
-        h("span", {}, fmtDate(c.date, { day: "numeric", month: "short" })),
-        h("span", { class: "muted" }, c.video),
-        h("strong", { class: "num" }, c.try_end != null ? fmt.sec(c.try_end - c.try_start) : ""),
-        h("span", { class: "chev", "aria-hidden": "true" }, "▸"))))
-      : [h("li", { class: "muted small" }, "Ningún fallo guardado en este periodo. Se guardan al analizar vídeos en la app.")]));
-  } }, h("summary", {}, "Ver fallos"), list);
-  return box;
-}
-
-/** A failure's clip, in a sheet: the video with its controls, looping. */
-function playClip(c) {
-  const v = h("video", { src: mediaUrl(`/api/clips/${encodeURIComponent(c.id)}/video`), controls: true, autoplay: true,
-    muted: true, loop: true, playsinline: true, class: "clip-player" });
-  const close = sheet(() => [
-    h("h2", {}, `Fallo · ${fmtDate(c.date, { day: "numeric", month: "short" })}`),
-    v,
-    h("p", { class: "muted small", style: "margin:0" }, `${c.video}, en el vídeo ${Math.floor(c.try_start / 60)}:${String(Math.floor(c.try_start % 60)).padStart(2, "0")}`),
-  ], { label: "Fallo" });
-  close.closed.then(() => { v.pause(); v.removeAttribute("src"); v.load(); });
-}
-
 /**
  * Draw one skill's card into `card`.
  * slug: the skill's id; skill: its registry entry; holds: its rows from /api/holds;
@@ -162,7 +110,7 @@ export function drawSkill(card, slug, skill, holds, from, store, attempts = []) 
   const triesInRange = attempts.filter((a) => a.date >= from);
   const key = `skill.${slug}.metric`;
   const M = skill.metrics.find((m) => m.key === store.get(key, null)) || skill.metrics[0];
-  const redraw = () => drawSkill(card, slug, skill, holds, from, store);
+  const redraw = () => drawSkill(card, slug, skill, holds, from, store, attempts);
 
   const seg = skill.metrics.length > 1 ? h("div", { class: "seg small", role: "group", "aria-label": `Métrica de ${skill.name}` },
     skill.metrics.map((m) => h("button", {
@@ -170,21 +118,16 @@ export function drawSkill(card, slug, skill, holds, from, store, attempts = []) 
       onclick: () => { store.set(key, m.key); redraw(); },
     }, m.label))) : null;
 
-  const cols = skill.metrics.filter((m) => m.column && m.key !== "seconds");
-  const label = (hd) => skill.variants[hd.variant]?.label || hd.variant;
   card.replaceChildren(...[
     ...withHelp(skill.name, M.help, `skill.${slug}.${M.key}`),
     ...(seg ? [seg] : []),
     ...tiles(skill, inRange, triesInRange),
     inRange.length ? chart(skill, M, inRange) : h("p", { class: "empty" }, "Sin aguantes en este periodo."),
-    skill.review ? holdList(skill, inRange) : null,
-    // two holds of one type, side by side (views/compare.js); over all time, not the period
-    skill.review && Object.keys(skill.variants).some((v) => holds.filter((hd) => hd.variant === v && hd.has_pose).length >= 2)
-      ? h("a", { class: "btn block", href: `#/comparar/${encodeURIComponent(slug)}` }, "Comparar aguantes") : null,
-    skill.detector ? failList(slug, from) : null,
-    dataTable(["Fecha", "Tipo", "Aguante", ...cols.map((m) => m.column)],
-      [...inRange].reverse().map((hd) => [
-        fmtDate(hd.date, { day: "numeric", month: "short", year: "2-digit" }), label(hd), fmt.sec(hd.seconds),
-        ...cols.map((m) => { const v = valueOf(hd, m.key); return v == null ? "—" : m.format(v); })])),
+    // every hold and failed try, and two holds side by side: screens of their own
+    h("div", { class: "skill-links" },
+      h("a", { class: "btn", href: `#/skill/${encodeURIComponent(slug)}` }, skill.detector ? "Aguantes y fallos" : "Aguantes"),
+      // over all time, not the period
+      skill.review && Object.keys(skill.variants).some((v) => holds.filter((hd) => hd.variant === v && hd.has_pose).length >= 2)
+        ? h("a", { class: "btn", href: `#/comparar/${encodeURIComponent(slug)}` }, "Comparar") : null),
   ].filter(Boolean));
 }
